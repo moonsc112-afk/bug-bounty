@@ -1,8 +1,23 @@
 # Campaign ledger (verifiable outcomes, not to be repeated)
 
+Master index for the 24-25 Nov 2026 campaign: `E:/audit/INDEKS-HASIL-2026-11-25.md`.
+
 Each entry is a completed engagement backed by files under `E:/audit/<target>/`.
 Before resuming any of these, re-read the LIVE program page: gates and scope
 change. A parked verified-negative is not an invitation to re-run the same hunt.
+
+## Evidence discipline for every entry
+
+- Execution counts come from the harness's own log line (`fuzz: ... execs: N`), never
+  from rate times time: an estimate understated one campaign 7x and had to be corrected
+  in two published files.
+- Re-read live state before writing it: balances move, so a number copied from an
+  earlier pass can be hundreds of ETH stale by the next session.
+- When re-checking a target, grep the verdict register for the project and read every
+  hit's section heading; brief entries hide inside aggregated sections such as
+  `other parked targets`.
+- Re-run the suites you cite and record the command and pass counts. If you cannot
+  re-run one, mark the number as carried over from an earlier pass.
 
 ## Maple (Immunefi, 22 Nov 2026)
 
@@ -155,7 +170,35 @@ change. A parked verified-negative is not an invitation to re-run the same hunt.
   (chainId 0x286) but `forge create` returns `-32000 no signing keys available` or
   `contract was not deployed`; `cadence/transactions/evm/deploy.cdc` with ExampleERC20
   bytecode fails with EVM error 302. Funded the derived EVM address with 5 FLOW,
-  did not help. Fix COA/EVM signing or use FLITE before attempting bridging tx.
+  did not help. A `0x` prefix on `--coa-key` is rejected; the Flow key derives EVM
+  address `0x6fa7...` while the COA created by `deposit.cdc` is `0x2f59...`, and
+  SHA3/SHA256 derivations do not match either. Deploying ExampleHandledToken from
+  Cadence also failed (public path conflict, then key mismatch on another account).
+  Fix the COA/key pair or use FLITE before attempting a bridging tx.
+- WORKAROUND FOUND (25 Nov): FLITE is heavy (Docker+Go), so submit raw EVM txs
+  via Cadence `EVM.batchRun` instead of the gateway. Build raw with
+  `cast mktx --legacy --gas-price 0 --gas-limit 3000000 --create <bytecode>`;
+  EIP-1559 typed tx fails with `typed transaction too short`, gas price 1 gives
+  `out of gas`. A minimal 6-decimal ERC20 deployed successfully to
+  `0xb8111824efEd70BB9EAF408d876ed45358d9a863` (gas 2,920,048, code visible,
+  nonce 0 to 1). Artifacts: `E:/audit/hasil-batchrun-erc20-2026-11-25.md`.
+  Still pending: onboard the EVM-native token to FlowEVMBridge, then run
+  `bridge_tokens_from_evm.cdc` and compare 6-decimal escrow against EVM balance.
+- ONBOARD + BRIDGE DONE (25 Nov): used `batch_onboard_by_evm_address.cdc`, a separate
+  `poc-user` Flow account with its own COA, EVM mint/approve via `call.cdc`, then
+  `bridge_tokens_from_evm.cdc`. 6-dec token: 123456789 wei -> 123.45678900 UFix64,
+  exact. 18-dec token: 1234567890123456789 wei -> rounded to 1234567890000000000
+  wei -> 1.23456789 UFix64, difference 123456789 wei stays with owner, not escrow.
+  `castERC20AmountToCadencePrecision` prevents dust in escrow for EVM->Cadence.
+  REMAINING: test Cadence->EVM via `bridge_tokens_to_evm.cdc` where
+  `ufix64ToUInt256` is used. Artifact: `E:/audit/hasil-bridging-flow-decimals-2026-11-25.md`.
+- CADENCE->EVM DONE, VERIFIED NEGATIVE (25 Nov): with `poc-user`, 18-dec token
+  `1.23456789` UFix64 moved `1234567890000000000` wei exactly, escrow 18-dec went
+  to 0 and owner ended at `1234567890123456789` wei. 6-dec token `123.45678900`
+  moved `123456789` wei, both owner and escrow balances stayed at `123456789`.
+  Both directions and both decimal regimes conserve funds; the UFix64/uint256
+  conversion area named in the Flow program page has no payable finding here.
+  Artifact: `E:/audit/hasil-cadence-to-evm-verified-negative-2026-11-25.md`.
 - Artifact: `E:/audit/bedah-rhea-flow-hyperbridge-2026-11-24.md`.
 
 ## Hyperbridge / solidity-merkle-trees (HackenProof, recon 24 Nov 2026)
@@ -183,13 +226,212 @@ change. A parked verified-negative is not an invitation to re-run the same hunt.
   Fresh hypothesis still needed for a payable finding. Next area: `SolverAccount.sol`
   and the post-audit ERC-4337 validation code. Slither 0.11.6 + solc 0.8.30 flags
   `_withdraw` reentrancy, but all reachable entry points are `nonReentrant`, so it
-  is a false positive.
+  is a false positive. `SolverAccount.sol` fully reviewed: only EntryPoint can
+  call `validateUserOp`, fillOrder selectors are blocked on the 65-byte path, the
+  162-byte path binds nonce key to commitment/session/calldata, and `debitOrder`
+  is self-only. No unprivileged fund-moving path found.
+- Post-audit EVM map (25 Nov): reviewed #1450 OwnableHandler/OwnableHostManager,
+  #1207/#1199 relayer gating, HostManager, BridgeToken, ExtrinsicIntents
+  onAccept/onGetResponse, and changelogs. All trust boundaries are host/owner/
+  governance only; no unprivileged fund-loss path confirmed. Slither findings on
+  ExtrinsicIntents are the same `_withdraw` false positive. 311 tests still pass.
+  Open hypotheses: GET context `totalRequired` manipulation (appears blocked by
+  host proof) and GET-response vs RedeemEscrow ordering. Artifact:
+  `E:/audit/hyperbridge-postaudit-map-2026-11-25.md`.
+- Both hypotheses closed (25 Nov): the ordering case is already covered by 7
+  existing tests (`forge test --match-contract IntentGatewayV2Test --match-test
+  'testCrossChainCancel'`), all passing, including the fully-filled race and both
+  refund/redeem delivery orders. The GET context case is not an unprivileged path:
+  context is part of the host-verified GetRequest and only the trusted handler can
+  dispatch a response. No new test added; 311 tests still pass. Artifact:
+  Artifact: `E:/audit/hasil-uji-hipotesis-hyperbridge-2026-11-25.md`.
+- Substrate scope confirmed (25 Nov): live program page line 64 says Runtime,
+  Pallets and Smart Contracts are in scope under the two repos. Checked out
+  `modules/pallets/intents-coprocessor`, `hyper-fungible-token`, `ismp`. Pallet
+  extrinsics: place_bid/retract_bid signed with reserve/unreserve; all governance
+  calls use `GovernanceOrigin`; no offchain worker in the pallet. No confirmed
+  fund-loss finding from static review. Residual hypotheses: no on-chain check
+  that `user_op` matches `commitment` (needs tesseract evidence), offchain key
+  concatenation without length delimiter, and governance-only `execute_on_gateway`.
+  Heavy Rust builds should be offloaded. Artifact:
+  `E:/audit/hyperbridge-substrate-scope-2026-11-25.md`.
+- Bid pipeline traced (25 Nov): pallet stores opaque `user_op`; RPC `extract_bid`
+  only decodes; SDK `Bid.selectableUserOpHash` (`Bid.ts:202-238`) enforces
+  calldata fills only this commitment, signature prefix equals commitment, nonce
+  key binds commitment/session/calldata, solver signature recovers under EntryPoint
+  v0.9, and gateway selects by userOpHash. `BidManager.prepareSubmitBid` checks
+  every fillOrder carries leg quotes. On-chain SolverAccount and gateway enforce
+  the same bindings. Hypothesis that an unvalidated bid can produce a harmful
+  UserOp is a verified negative. Artifact:
+  `E:/audit/hasil-telusur-bid-tesseract-2026-11-25.md`.
+- Rust pallet offload (25 Nov): Docker Agentic Platform `beanstalk-large`
+  (8 vCPU/16 GiB), commit `e18c70b3`, rustup pinned 1.99.1 from repo.
+  `cargo test -p pallet-intents-coprocessor`: 43 passed, 0 failed. `cargo test
+  -p pallet-hyper-fungible-token`: builds, but the crate has no unit tests.
+  No new finding. Sandbox stopped after collection. Artifact:
+  `E:/audit/hasil-offload-pallet-hyperbridge-2026-11-25.md`.
 - Fresh surface is the post-audit EVM rewrite: Sep-Oct 2026 per-leg escrow,
   owner pause, solver quotes, relayer whitelist, gateway release 4 with
   ERC-4337 and Permit2. Audit does not cover it.
 - Repo pins Rust 1.99.1 (WSL has 1.100, 1.96, nightly). Monorepo is large;
   offload full Rust campaigns. Artifact:
   `E:/audit/bedah-rhea-flow-hyperbridge-2026-11-24.md`.
+
+## Forevers Token DualDefense Audit (HackenProof, 24 Nov 2026)
+
+- Pinned commit `1be3f523` cloned to `E:/audit/forevers`; scope only ForeversConstants.sol and ForeversToken.sol.
+- Baseline 315 passed, 4 failed from missing docs/config and `vm.readFile` access, not token bugs. ForeversTokenTest 52/52.
+- Hacken Sep 2026 audit covered the same two files: 5 findings, 0 critical/high, all accepted.
+- PoC pack `contracts/test/poc/ForeversContestPoC.t.sol`, 5/5 passed: contract-wallet fee exemption and self-treasury fee lock are the accepted Medium/Low; admin routes are excluded privileged paths.
+- Live token `0xA392BB3be681535bd3bAC31B12098745A8c921aA` state matches pinned code; no DEX pair and Ethplorer price false, so the 2% TVL impact gate is unproven.
+- VERDICT: no payable finding. Artifact `Documents/forevers-contest-verdict-2026-11-24.md`. Do not submit.
+
+## Hyperbridge fresh EVM surface (HackenProof, 24 Nov 2026)
+
+- Local repo `E:/audit/hyperbridge/hyperbridge/evm`; prior SMT and IntentGateway probes remain verified negatives.
+- Added `tests/foundry/HyperbridgeFreshEvmProbe.sol`, 4/4 passed: direct fill without UserOp refused, foreign selection key cannot authorize another session, debitOrder is account-only, inconsistent approved/fee reverts instead of under-counting.
+- No unprivileged path found in SolverAccount ERC-4337 validation, select transient slots, or the limit-order budget. Budget omission is explicitly documented as not covered and is the solver's own exposure, not user funds.
+- VERDICT: fresh EVM slice is a verified negative. Reopen only on new commits/deployments or if the Rust host side gets a new audit-relevant release. Heavy Rust campaigns should be offloaded.
+
+## Flow EVM Bridge tooling blocker (HackenProof, 24 Nov 2026)
+
+- Flow CLI v2.19.0 at `E:/tools/flow-cli/flow-cli.exe`. The EVM gateway RPC on port 3000 is read-only: `eth_sendTransaction` is absent and `eth_sendRawTransaction` returns -32000 no signing keys. Do not retry `forge create --private-key` against it.
+- Working path: Cadence COA transactions. Deposit FLOW with `cadence/transactions/evm/deposit.cdc`, then deploy with `cadence/transactions/evm/deploy.cdc <bytecode-no-0x> <gasLimit> 0.0 --compute-limit 200000`. Gas 3,000,000 failed with error 302 "contract creation code storage out of gas"; 10,000,000 succeeded.
+- ExampleERC20 deployed at `0x6302e5A75a51897fa6bf761D9Cf7b0287cA07d1A`, code 1697 bytes, name and supply verified by `cast call`. Onboarded with `onboard_by_evm_address.cdc`.
+- A second Cadence signer with its own COA was created and funded (`flow keys generate`, `flow accounts create`, `accounts fund`, `deposit.cdc`); its COA EVM address is `0x02a5f68a0000000000`. Transferring 1e18 ERC20 to it, approving bridge COA `0x02f595...`, and running `bridge_tokens_from_evm.cdc` signed by that second signer succeeded, emitting `IFlowEVMTokenBridge.BridgedTokensFromEVM` with amount 1e18. This is a compliant environment/bridging PoC, NOT a vulnerability finding.
+- Gateway can die mid-session; relaunch with the same COA flags. Cadence transactions work at compute-limit 9999; Solidity deploy needs 200000.
+- Artifacts under `E:/audit/flow/flow-evm-bridge/poc-evm/`, especially `bridge-from-evm-poc2.log`.
+
+- UFix64 conversion probes on the same emulator: ufix64ToUInt256 round-trips correctly at 18 decimals including UFix64.max, and truncates rather than rounds up at low decimals (1.239 with decimals=2 gives 123). No over-credit path found. A malicious ERC20 reporting decimals()=255 was deployed, onboarded, and bridged; the bridging tx reverted with `error: overflow`. That is token-specific DoS, rejected by the program, not a payable finding. Entitlement/capability paths are role-gated; no unprivileged PoC in a time-boxed pass.
+- Admin runtime proof: `set_gas_limit.cdc` signed by the second signer panics with "Could not borrow FlowEVMBridgeConfig Admin reference" while `emulator-account` succeeds and sets gasLimit=300000. `setGasLimit`/`setReadGasLimit` use `access(Gas)`, `setHandlerTargetEVMAddress` uses `access(FlowEVMBridgeHandlerInterfaces.Admin)`, and `registerCrossVMNFT` preconditions require an NFT type, EVMPointer, unblocked/unregistered status, and a valid `auth(FulfillFromEVM) &{NFTFulfillmentMinter}` capability from the same contract address.
+
+## Hyperbridge Rust on Simular Box (24 Nov 2026)
+
+- Box `cb-eb5b8f648241`, repo cloned at commit `e18c70b3` (19 Nov 2026), Rust 1.99.1 available via rustup.
+- `cargo test -p pallet-intents-coprocessor` hit free-tier disk limit (20 GB) while compiling regex-automata. Clean with `cargo clean`, then use `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0`.
+- `cargo check -p ismp` finished in 1m02s and `cargo test -p ismp --lib` passed 3/3 on the box. Larger pallet campaigns need the 8 GB tier or more disk.
+- `box_save` failed twice but `box_hibernate` succeeded; `/workspace/hb-rust-20261124` persists. Do not re-run the failed full-pallet job on the free tier.
+- RESOLVED via Docker Agentic Platform instead of paying for a Simular tier upgrade. Sandbox `beanstalk-large` (`sbx_001m83r6zjrss81qsqtrdpkdst7`, 8 vCPU/16 GB/30 GB) was started, TTL extended, build-essential/clang/cmake/pkg-config/libssl-dev installed (`cc` was missing), repo cloned at `e18c70b`, and `cargo +1.99.1 test -p pallet-intents-coprocessor` passed 43/43 in 51.24s with incremental and debug disabled. Log `/home/agent/workspace/hb-intents.log`. Sandboxes were stopped afterward. Prefer this Docker route for future Rust campaigns; Simular free disk (20 GB) is the wrong tool.
+- BROAD SWEEP: `run_broad.sh` ran five crates sequentially, all RC=0. `pallet-intents-coprocessor` 43 passed, `pallet-ismp` 0 passed/2 ignored, `pallet-messaging-incentives`, `pallet-consensus-incentives`, `pallet-mmr-tree` 0 passed each. No `proptest!` targets or `fuzz/` dirs in these crates and no Echidna in the sandbox, so no ready fuzz campaign exists. Summary `/home/agent/workspace/hb-broad-summary.txt`. Sandbox stopped. This is build/test coverage only, not a no-bug proof.
+- NEW FUZZ HARNESS: `E:/audit/hyperbridge/fuzz-intents/` (cargo-fuzz target `params_update`) fuzzes `IntentGatewayParams::update` with `arbitrary`-derived bytes, checking merge correctness, empty-update identity, and determinism. Build fixes: add `[package.metadata] cargo-fuzz = true` and pin `primitive-types = 0.13.1` to match the workspace. Ran on Docker nightly/cargo-fuzz 0.13.2 for 91s: 3,928,521 executions, 43,170 exec/s, 39 new units, cov 214, 0 crash artifacts, 0 panics, RC=0. Negative for that pure function only. Sandbox stopped.
+- EXTENDED: harness now has 3 targets (`params_update`, `bid_key`, `encode_body`) and `codec = parity-scale-codec 3.7.5`. Results: bid_key 4,491,601 runs/120s/0 crashes; encode_body 4,596,053 runs/120s/0 crashes (checks discriminator per RequestKind variant); params_update 12,244,429 runs/300s with address plus leak detection/0 crashes; params_update 23,326,304 runs/120s with leak sanitizer/0 leaks. Thread sanitizer is blocked by `mixing -Zsanitizer` ABI mismatch even with a fresh CARGO_TARGET_DIR, so do not retry it without rebuilding the whole sysroot with TSan. Host harness `E:/audit/hyperbridge/fuzz-intents/`.
+
+## SSV Network (Immunefi, fresh scan 25 Nov 2026)
+
+- Two explicit Ethereum proxy targets: `0xafe830b6ee262ba11cce5f32fdcd760ffe6a66e4` and `0xdd9bc35ae942ef0cfa76930954a156b3ff30a4e1`. Guard `E:/audit/scope-programs/ssv-network.md` Active, 2 in scope, 1 out (owner). `--audit` 0 parse errors/0 conflicts; `--explain` authorizes only the two proxies. Module implementations and owner are intelligence only until the program lists them.
+- PoC required all severities, KYC at payout, vault program, no reputation gate, local forks only. Critical 10% funds at risk, min $50k, max $250k.
+- Repo `ssvlabs/ssv-network` cloned to `E:/audit/ssv-network`, HEAD `27c9d57` (19 Nov 2026) after the program's last update (13 Sep 2026). Commit adds zero-validator vUnits guards in SSVClusters and SSVValidators.
+- On-chain proxy storage resolves SSV_CLUSTERS `0x3611d36a...` and SSV_VALIDATORS `0x9122fded...`; their code hashes equal locally compiled HEAD artifacts after metadata stripping, so the fresh guards ARE deployed. Attestation hash differs only by compiler metadata.
+- Hardhat compile OK. Targeted guard/removal tests 28/28 pass; all 63 unit files 704/704 pass in ~2m. No payable finding from the fresh diff. PARKED, reopen only on new program scope or new deployment. Artifact `Documents/fresh-scan-dan-ssv-deep-dive-2026-11-25.md`.
+
+## Orca (Immunefi, setup 25 Nov 2026)
+
+- Guard `E:/audit/scope-programs/orca.md` Active with two Solana mainnet program IDs: `StaKE6XNKVVhG8Qu9hDJBqCW3eRe7MDGLz17nJZetLT` (xORCA) and `whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc` (Whirlpools). `--explain` authorizes both; both are executable, BPFLoaderUpgradeable, with ProgramData `7TdF3aLJ...` and `CtXfPzz3...`.
+- Repos cloned to `E:/audit/orca/xorca` (`05fe66b`, 22 Jul 2026) and `E:/audit/orca/whirlpools` (`cc683ec`, 12 Oct 2026); both `declare_id!` values match the program page. Post-18-Aug commits include U256 div edge-case fix, partial checkpoint update, and removal of a legacy migration instruction.
+- RESOLVED in Docker sandbox `beanstalk-large` with Rust 1.85.1 (avoids ethnum transmute issue): `xorca-staking-program` 4/4 pass and `whirlpool` 691/691 pass in 3.34s. Baseline clean; no payable finding yet. Binary check: mainnet program last deployed slot 457152296 (2026-10-15), ProgramData length 10,485,715 bytes, sha256 c422b22f...; local SBF build at HEAD cc683ec with platform-tools v1.54 produced 1,351,976 bytes, sha256 757feb70... . Byte-level match NOT established. Anchor verification also blocked: no local IDL, and `anchor idl build` fails on anchor-syn 0.32.1 (`proc_macro2::Span::local_file` unavailable); Rust 1.96 attempt timed out at 600s. Do not claim a post-audit PoC against live Whirlpools or ask the operator for on-chain account actions; only ask the program team for the deployed commit/build hash. Reviewed post-18-Aug diffs: U256 div edge cases, legacy migration removal, CheckpointUpdateMode::Partial; the overflow fallback drops unclaimed yield, which is not payable Critical and needs unrealistic growth. Toolchain setup: install `1.85.1`, set `RUSTUP_TOOLCHAIN=1.85.1`, clone `orca-xorca` and `orca-whirlpools` under `/home/agent/workspace`. Sandbox logs `/home/agent/workspace/orca-xorca-test.log` and `orca-whirlpool-test.log`. Artifact `Documents/orca-ssv-lanjutan-2026-11-25.md`.
+- RESOLVED with Docker sandbox toolchain: Foundry 1.8.3 + Echidna 2.4.0 + crytic-compile 0.4.2, installed at `/home/agent/workspace/tools/foundry183`, `/home/agent/workspace/tools/echidna`, and `~/.local/bin`. Target the exact file `test/echidna/SSVMigrationEchidna.sol`, not `.`, or crytic-compile reports the contract as missing. Ran 50,000 tests with 4 workers and seq-len 100: 9/9 echidna properties passing, 0 failures, 0 crash reproducers, coverage 16,649 instructions, corpus 13. Combined with 704 unit tests, the post-update surface remains a verified negative. FINAL ECHIDNA COVERAGE: with the same Docker toolchain, all five harnesses now run clean: migration 9/9, accounting 13/13, clusters 24/24, EB proof 3/3, legacy clusters 2/2. Total 51 properties passing across 250,000 calls, 0 failures. Combined with 704 unit tests, every examined post-update SSV surface is a verified negative. Reopen only on a new commit or deployment.
+
+## Optimism / OP Stack (Immunefi, 26-27 Nov 2026)
+
+- Program: 35 assets, max $2,000,042, KYC plus $50 fee, live since Jan 2022. The 26 Nov
+  update added 17 addresses and removed 8; the additions are new instances, not new code.
+- Verified negative over five sessions: ETHLockbox 2.0.0, OptimismPortal2 6.1.0, dispute
+  games (only SuperFaultDisputeGame type 9 live, 0.08 ETH bond), MIPS64 1.10.1 with
+  PreimageOracle 1.1.5, the four L1 bridges, and config/admin (SystemConfig 4.3.0,
+  SuperchainConfig 2.5.0, PolicyEngineStaking 1.0.0).
+- Evidence: 23/23 fork tests pass on a mainnet fork (10 lockbox, 7 portal, 6 bridge;
+  unauthorized paths revert under 256-run fuzz each); the earlier portal and lockbox
+  failures were wrong expected selectors and a 2.0.0-vs-2.1.0 assumption in the harness,
+  fixed and re-run, not protocol findings; op-devstack acceptance test PASS (218.78s);
+  twelve native differential fuzz targets PASS, 24.4M execs in the long campaign alone,
+  no divergence.
+- Only dormant surface is interop: INTEROP flag 0, ETH_LIQUIDITY 0, so the cross-domain
+  messenger and super-root paths cannot be exercised yet.
+- Artifacts: `C:/Users/TUF-GAMING/Documents/optimism-ethlockbox-recon-2026-11-26.md` and
+  `E:/audit/optimism-interop-2026-11-26/` (proof-session1c, bridge-session2,
+  config-session3, mips-diff-fuzz, harness/).
+- Client-side pass 27 Nov 2026 (op-supernode, op-interop-filter, kona): checksum parity Go
+  vs Solidity identical; boundary table (activation, expiry, max uint64, unknown chain,
+  encoding widths) run as package tests. One spec divergence: the filter rejects
+  same-timestamp messages that spec, supernode and kona accept (strict `<`), delayed
+  inclusion only, Low, not payable. Evidence: `client-divergence-session{1,2,3}.md`,
+  `client-audit/`.
+- Do not re-run the sweep. Re-open only on interop activation, a new implementation
+  address, or a scope change.
+
+## RootstockLabs (Immunefi, precheck 27 Nov 2026)
+
+- 18 assets, max $200k, KYC plus PoC required, $50 paid submission ($100 for a
+  novice or junior whitehat level), no free mediation. Paid directly by
+  RootstockLabs in USDC on ETH; the program disables its total-paid metric, so
+  payout history is unverifiable.
+- Payout: Smart Contract Critical is 10% of funds affected, cap $100k, floor
+  $10k. DLT HSM is 10%/cap $200k/floor $20k, powpeg-node and rskj are
+  10%/cap $50k/floor $10k. RIF Token accepts Critical only, fork PoC mandatory.
+  Upgradeable or pausable contracts count the first attack only, later ones
+  reduced 25% per 150 blocks. "Significant non recoverable funds" means
+  >= $100k.
+- Huntable slice: 8 Flyover contracts on RSK (PegIn, PegOut,
+  CollateralManagement, FlyoverDiscovery, PauseRegistry, Quotes, BtcUtils,
+  SignatureValidator) plus RIF Token, all Foundry/EVM. Repo
+  `rsksmart/liquidity-bridge-contract`, src/ with legacy/. rskj and powpeg-node
+  are Java, PowHSM is C/Ledger, outside this toolchain.
+- Funds at rest 27 Nov 2026: PegIn proxy 1.0129 RBTC, CollateralManagement
+  0.1202 RBTC, PegOut 0, no ERC-20 in any. At BTC $61.6k that is ~$70k total,
+  so 10% lands under the $10k floor and a cap-sized award needs >= $1M at risk
+  (~16.2 BTC).
+- Competition: the same repo has been on the RootstockLabs HackerOne program
+  since 29 Apr 2025 with nearly identical scope text. Verity Labs published a
+  formal model of the PegOut quote lifecycle at commit 88a6d1a.
+  `contracts/Quotes.sol` and `contracts/LiquidityBridgeContract.sol` are
+  declared out of scope while `Quotes` and `SignatureValidator` still appear as
+  in-scope assets, so the boundary needs written clarification first.
+- Artifact: `E:/audit/rootstock/PRECHECK.md`. PARKED, no code reviewed. Reopen
+  only on a new proxy implementation, a post-audit commit in
+  liquidity-bridge-contract, or a scope clarification.
+
+## Relay Protocol (self-hosted Pylon form, 28 Nov 2026)
+
+- Program: `docs.relay.link/security/bounties`, no rep gate, KYC plus background
+  check, crypto payout, cap $100k, floor $500. Severity S1-S4 x likelihood L1-L3;
+  modifiers multiply (x1.5 permanently unrecoverable, x1.25 hard fix or silent,
+  x0.75 pausable or high attacker cost, x0.5 bounded sub-pool). Paths requiring a
+  privileged role (owner, operator, solver, oracle) are ineligible; admin-only bugs
+  cap at S1; Relay Vaults excluded.
+- Scope is "protocol and services" with no asset table. Pin findings to first-party
+  code plus a deployed address read with `eth_getCode`; the docs commit history dates
+  the rules (`gh api repos/relayprotocol/relay-docs/commits?path=security/bounties.mdx`).
+- Code: `relayprotocol/relay-settlement` public mirror v0.0.8 (Hub
+  `0xDDD361727C22A01EB137880678A20b0BEaE69318`, allocator
+  `0xa68dcB6ca9A7bC8cAC147688F1Cbfe68524b38C8`, executor
+  `0x946773048565893b6b6051a485c52e32e43cc2fe`, inbox `0x30e6cd00d0f6553884b151c1b1b74fd59369ff41`),
+  Relay Chain 537713, RPC `https://rpc.chain.relay.link`. Origin periphery Router 3.2
+  `0x0729e2a4716d9f7dd17858d5d504426d228697f7`, ApprovalProxy 3.1
+  `0x5567954cd026cebfe486062cb75848e0f1c12e58` (DEC-2400 sweep fix in repo, not deployed).
+- Audit coverage: Spearbit and Certora covered the depository, Zellic covered the
+  settlement depository, allocator, five payload builders and the oracle. Not in any
+  published scope: Hub, Inbox, Executor, FundingPool, PoolDrawResolver, rate limiters,
+  ERC20View, and the Hedera/TON/Lighter/XRP/Tron/Atlas/Gateway builders.
+- CONFIRMED: Lighter fee drain, S2/L3, expected $5k after the x0.5 fee-buffer modifier.
+  `LighterVmPayloadBuilder` returns `withdrawFee = 0` while the signed Transfer carries
+  a caller-chosen `usdcFee` (1 USDC standard) that Lighter debits from depository
+  account 731033; the allocator skips fee collection on zero and accepts `amount = 0`.
+  Live fork at block 7,020,858: `submitWithdrawRequest` succeeds from a zero-balance
+  EOA with no signature (request hash `0xdf6bb38e...1814`); dust variant `0x08dc02fe...4458`.
+  Draft: `E:/audit/relay/submissions/relay-lighter-fee-drain.md`.
+- Ruled out: depository (three audit firms), 11 EVM payload builders (differential
+  tests against BIP143, `@ton/core`, `@hashgraph/sdk`, `ripple-binary-codec` and ethers
+  all byte-identical), FundingPool/PoolDrawResolver (53 tests), periphery nested-proxy
+  reentrancy (VIG-084 / PR #81 known issue; unlisted-token residue documented), SVM
+  gateway and router (11 LiteSVM tests; cross-kind replay is blocked only by Circle's
+  `used_transfer_spec_hash`, not by Relay, and both legs are allocator-signed), Atlas
+  (not registered, `payloadBuilderCounts("atlas") = 0`), dataHash builder/depository
+  mismatch (liveness, not fund loss), forwarder shared PDA (documented design).
+- Real Circle binary check was in progress at session end: real `.so` dumped (486112 B),
+  state 802 B with the attester at offset 148, custody 165 B holding 24M USDC. Finish it
+  before claiming amount binding or replay protection.
+- Artifacts: `E:/audit/relay/VERIFICATION-2026-11-28.md`, `DEEP-PASS-2-2026-11-28.md`,
+  `DEEP-PASS-3-SVM-2026-11-28.md`, `OPEN-LEADS-RESOLVED.md`, `lane1/`.. `lane7/`.
 
 ## Practical rule
 

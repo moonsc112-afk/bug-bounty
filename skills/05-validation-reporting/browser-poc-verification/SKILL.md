@@ -28,6 +28,8 @@ repeating the claim, before writing a report, and before spending local compute.
 - Evidence needs two independent sources: an application beacon and an OS-level
   observation such as `/proc/<pid>/maps` or an exact process-name check.
 - If the artifact is incomplete, say so. Do not fill gaps with plausible code.
+- If a third-party challenge or login gate blocks the flow and no method succeeds,
+  report the blocker. Do not present the attempted sequence as verified guidance.
 - The operator handles accounts and public submissions. The agent prepares PoCs,
   logs, and drafts.
 
@@ -39,6 +41,8 @@ repeating the claim, before writing a report, and before spending local compute.
 - For real Chrome builds, follow the same reference file.
 - For a web3 UI-versus-wallet signing differential, follow
   `references/web3-wallet-differential.md`.
+- For a Web3 frontend fund-theft chain that needs an asset-scope gate before the
+  PoC, follow `references/web3-frontend-scope-gate.md`.
 - For a flow that depends on the operator's own logged-in browser, use
   `computer_use` to drive the real desktop Chrome window; the browser tool's
   local profile is a managed copy and does not share the operator's sessions.
@@ -75,11 +79,14 @@ Use this when the operator logs into an account personally and the PoC must run
 in that exact session:
 
 1. `computer_use list_windows`, then identify the visible Chrome window by title.
-   Capture with `action='capture', mode='som', pid=..., window_id=...` and act on
-   the numbered element indices, not screenshot coordinates.
+   Re-run `list_windows` before every capture; Chrome restarts change window IDs,
+   and a cached ID fails with a missing-window error. Capture with
+   `action='capture', mode='som', pid=..., window_id=...` and act on the numbered
+   element indices, not screenshot coordinates.
 2. Read state from the capture's element labels and `vision_analysis`. Do not
    infer the real browser's state from a `browser_exec` profile; it is a separate
-   browser copy.
+   browser copy. Confirm which instance a tool controls with a unique marker (a
+   target ID, current URL, or a storage value you set) before trusting its session.
 3. Re-capture after every state-changing action. Input delivery can be reported
    as unverifiable, so the next capture is the only confirmation.
 4. Chrome windows can drop background keystrokes and wheel events. When the
@@ -95,6 +102,14 @@ in that exact session:
    empty network/timeline with `attach_limited`, reconstruct the redirect chain
    from the browser's own `Page.getNavigationHistory` session instead of re-arming
    the observer; a late attachment cannot recover events it never saw.
+8. For a cross-origin iframe you must click, match its CDP target by `parentId`
+   from `Target.getTargets` and the `id=` query parameter in the parent iframe
+   `src` when `window.frameElement` is unavailable in the frame's session. Send
+   input through that target's session, and re-read frame text after each click.
+9. For authenticated same-origin API probes issued from the GUI tab's DevTools
+   Console, follow `references/devtools-console-probes.md`. It covers submitting
+   expressions, reading results through `document.title` plus `list_windows`,
+   and avoiding AX-tree truncation of long console output.
 
 ## Evidence contract
 

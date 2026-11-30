@@ -50,3 +50,6 @@ if __name__ == "__main__":
         name = sys.argv[2]
         args = json.loads(sys.argv[3]) if len(sys.argv) > 3 else {}
         print(json.dumps(call("tools/call", {"name": name, "arguments": args}), indent=2)[:12000])
+    elif mode == "submit":
+        payload = json.load(open(sys.argv[2], encoding="utf-8"))
+        print(json.dumps(call("tools/call", {"name": "submit_report", "arguments": payload}), indent=2)[:12000])

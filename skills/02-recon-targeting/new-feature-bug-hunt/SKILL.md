@@ -78,6 +78,14 @@ same event shape. Usually somebody forgot exactly one. Find it.
      answer proves the upgrade is live even when the explorer's verified `System.sol`
      still lacks the new fields. Do not park the target from stale verified source
      alone.
+   - **Run the reverse check too: the deployment can be ahead of the repo.**
+     Pull the verified deployed ABI and diff selectors against the paid commit;
+     functions present only in the deployment are live-only features, with no
+     repo test, no audit, and no changelog. Prioritize them over repo-HEAD code.
+     Detail and the reason live-only features carry the best leads:
+     `evm-bounty-source-audit` step 2. Why: a live-only OTC bond,
+     instant-withdraw, and CLO/ALO surface absent from repo HEAD and every
+     reviewed audit held the highest-EV lead in a Pendle Boros recon.
    - **A component can be explicitly full scope and still be Testnet only while the
      reward is tied to Mainnet code.** Before committing a day to the least-audited
      module, read the program's deployment clause and inventory the same release's
@@ -128,7 +136,11 @@ same event shape. Usually somebody forgot exactly one. Find it.
    the next audit competition — pre-launch code is the only reliably fresh scope.
 2. **Recon** — map every new entry point, its caller permission, the state it
    touches, the events it emits, and its integrations (token, oracle, bridge,
-   admin, fee, pause).
+   admin, fee, pause). For every live-only entry point, trace the new state root
+   and whether it sits inside the existing accounting and liquidation perimeter.
+   A new cash reserve, bond, or escrow keyed outside the user's entered markets
+   is a candidate when liquidation only settles the user's own account; verify
+   the code path before calling it a bug.
 3. **Consistency** — the core pass. For each action: ownership, permission,
    accounting, rounding/precision, idempotency/replay, reentrancy, slippage,
    rate limit, pause, admin, storage layout, error handling, event completeness.

@@ -139,3 +139,12 @@ Reuse its patterns instead of re-deriving them.
 - Feed the five pre-severity answers as explicit flags. Any blank or negative answer
   downgrades severity one level and is listed in a `Gate warnings` section; the tool
   never upgrades severity.
+
+## Relation to the BinChomp-style loop
+
+This file owns the human-led state machine: hypothesis, dedup, negative control,
+generalize, and report. For the stage-level split between deterministic scripts and
+model reasoning inside DYNAMIC_POC and NEGATIVE_CONTROL, plus clean-room rules and
+the reflection prompt after a failed PoC, see `agentic-poc-pipeline.md`. Use both:
+the state machine decides what to do next; the BinChomp reference defines how the
+agent and scripts divide the work inside a stage.

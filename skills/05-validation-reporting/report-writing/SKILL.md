@@ -11,9 +11,15 @@ Impact-first. Human tone. No theoretical language. Triagers are people.
 Write every report, email, and user-facing document for this operator with NO
 em-dash. Replace separators with a comma, colon, semicolon, or full stop. A
 cleanup request applies to all future output, not just the file currently being
-edited. If a document is produced by a build script, patch the generator or
+edited. Leave quoted material verbatim: an em-dash inside a block quote from the
+program's documentation or an audit report stays, because rewriting it breaks the
+quote. Clean the prose around the quote, not the quote itself. If a document is produced by a build script, patch the generator or
 regenerate after any manual edit, otherwise the next build silently restores
 what you removed.
+
+Never round-trip a generated report through a line-numbered `read_file` view.
+The display prefixes (`1|`, `2|`) get written back and corrupt the file. Re-author
+the section with `write_file`, or strip `^[0-9]+\|` and verify before hashing.
 
 ---
 
@@ -278,6 +284,14 @@ Requires $Z gas. Attack is repeatable."]
 
 ---
 
+## CANTINA SUBMISSION FORM
+
+Cantina uses one finding per form. The field map, the six-heading Finding Description template, the 512-character Risk rule, attachment rules and duplicate-credit behavior are in `references/cantina-submission-form.md`.
+
+## MANTIS SUBMISSION VIA MCP
+
+Mantis runs the program as MCP tools: `get_bounty` for scope, assets and rewards, `submit_report` for the report, `get_submission` and `list_messages` for the thread. Field caps, assetId mapping, the approval boundary, `add_submission_note` (a private team note the hunter never sees) versus `add_submission_followup`, and the monitor recipe are in `references/mantis-submission.md`. Never submit before showing the exact description, title, severity and asset; the operator owns the account steps and the final go-ahead.
+
 ## CVSS 3.1 QUICK SCORING
 
 ### Formula
@@ -376,6 +390,57 @@ Each YES raises severity:
 
 ---
 
+## Self-hosted form submission packaging
+
+A self-hosted program often uses WordPress Contact Form 7 or a similar CRM form with its own field limits, attachment rules and captcha. Read the rendered form before drafting; the program page's prose can be stale.
+
+- Enumerate every field and read `maxlength`, `accept`, required flags and the slider bounds from the DOM. CF7 commonly caps single-line inputs at 400 characters and textareas at 2000. A paste over the cap is silently truncated, often cutting the impact or the fix.
+- Count each field programmatically after drafting, not by eye. Keep the summary, steps and impact under the cap. If the cap is too small for the full proof, move the detail into an attached evidence file and keep the form text to the claim, the path and the pointer.
+- The file input's `accept` list is authoritative, not the page text. When TXT, PDF or ZIP is accepted, attach a plain-text or PDF evidence bundle with the pinned commit, the source excerpt, the data flow, the PoC command and output, the impact and the fix. Use a PNG evidence card only when images are the only accepted format, and attach both when the form allows more than one file.
+- Deliver the submission as field-by-field copy-paste blocks in form order, with the slider value and the absolute attachment path, and no field labels inside the blocks. The operator submits from their own browser: CF7 carries hidden nonce and captcha fields, the account step is theirs, and an agent submission would need their identity and their consent to the terms.
+- After submission, ask for the confirmation text or reference number. A self-hosted form often states it will not reply to duplicates or non-security reports, so silence is not proof of a bad submission.
+
+## Local submission kit for email handoff
+
+When preparing a report kit the operator will email, build a directory with `REPORT.md`, `EMAIL.md`, `README.md`, `EVIDENCE/`, and `SHA256SUMS`. Make every evidence path in the report relative to the kit root, not an absolute local path. Regenerate `SHA256SUMS` after every text edit, verify with `sha256sum -c`, then create the ZIP and check its CRC with `zipfile.testzip()` or `unzip -t`. Keep quoted vendor text verbatim even when it contains an em-dash; apply the no-em-dash rule to your own prose in REPORT, EMAIL, and README. Fill researcher placeholders with `[TOFILL: ...]` rather than inventing a name.
+
+## GitHub private advisory (open-source maintainers)
+
+When the target is an open-source project with a GitHub security policy rather than a bounty platform, the channel is `https://github.com/<org>/<repo>/security/advisories/new`. Field map, impact discipline, incomplete-fix follow-ups, sanitized attachment bundle and the triager questions to pre-answer: `references/github-private-advisory.md`.
+
+## Hardening notes are a different artifact from a finding
+
+A defense-in-depth observation, an operational recommendation, or an improvement suggestion is not a vulnerability report. Write it as its own document with these rules:
+
+- Open by saying explicitly that no exploitable issue was found and no reward is requested. Do not borrow a vulnerability title, severity, or impact section; a hardening note wearing a finding template reads as an overclaim.
+- State the invariant that is currently true and what would have to change for it to break. A passing regression test with a flipped-input control is the right evidence; an exploit PoC is not.
+- Do not attach exploit code, test patches, or repo diffs to the first note. Offer them in one line and send them only on request.
+- Programs commonly publish two channels: a security email for private reports and a public community channel for improvements. Repository `SECURITY.md` files may name a third. Do not silently pick one. Draft for the private channel when the security impact is uncertain, add one short question asking which channel they want, and let the operator choose.
+
+For an email handoff, deliver the subject line, the absolute body file path, and numbered send steps (fill the name, copy the body, keep the subject, do not attach artifacts, save the sent copy, wait for the stated acknowledgement SLA). Never send it and never type credentials. This is the same operator-owned submission boundary as the self-hosted form: the agent prepares the draft and the proof, the operator performs the public action.
+
+## Hosted submit forms: the PoC is a fenced block in the body, pasted intact
+
+When the operator says to package a report "like the last one", the deliverable is always the same set: fence check, number reconciliation against the cited artifact, an LF `<name>-submission.md` copy, the copy page, and the title plus severity for the form. Reconcile first; every number fix invalidates the copy and the page.
+
+Sherlock and the hosted platforms render and validate the report body you type into the form. Their own warning says the PoC must be added as a code block inside the report, not as a gist or a file, and a badge reading "No code block yet" stays up until a fenced block is detected. Never attach the report when the form says that. The local `.md` is a clipboard source, not a deliverable.
+
+Never have the operator copy a long report out of rendered chat. The renderer drops fence lines, elides long lines mid-identifier, and masks secret-shaped assignments (`apiKey: '...'` arrives as `apiKey: ***`), so the paste loses the code block and the PoC stops compiling. Clipboard from the file instead, or build a copy page with `scripts/make_copy_widget.py`. Procedure, verification commands and post-paste checks: `references/hosted-form-paste.md`.
+
+## Make every number and proof pointer resolve to its artifact
+
+A fenced block of program logs satisfies the form's code-block check without being a PoC. The proof requirement is a runnable harness, so append the test source and the command that runs it; a logs-only body reads as evidence of a run nobody can repeat.
+
+Recompute each cited figure from the artifact the body names, in code, before packaging:
+
+- A regenerated census or scan overwrites the snapshot the draft was written from. If the slot, row count, or totals no longer reproduce, update the body to the artifact on disk, or freeze the original snapshot beside the submission and cite that path with its sha256. Never ship a body whose numbers exist only in a file that has since changed.
+- Try the plausible alternative set before calling a figure wrong: a total that looks high may be the sum over the wider population rather than the flagged subset. Fix the antecedent, not the number.
+- Keep the unit the sentence claims. Obligations, borrow rows and slots count differently; a row count written as an obligation count survives review only until someone recounts.
+- Recheck prose arithmetic, especially basis points: 5 bps is `9995/10000`, not `9950/10000`. A wrong multiplier beside a right result is enough for a reviewer to distrust the rest.
+- A local absolute path (`E:/audit/...`) is not evidence for an external reviewer. Inline the log or the source, or replace the path with the exact command plus the artifact hash.
+
+Reconciliation patterns, the freeze-and-cite recipe and the verification script: `references/artifact-consistency.md`.
+
 ## THE 60-SECOND PRE-SUBMIT CHECKLIST
 
 ```
@@ -391,9 +456,19 @@ Each YES raises severity:
 [ ] Severity claimed matches impact described — don't overclaim
 [ ] Never used "could potentially" or "may allow"
 [ ] Artifact prose has no stray tokens from another language; grep the final file for scripts outside the document's language
+[ ] No line-number prefixes from a read_file round-trip; grep for `^[0-9]+\|` and strip before hashing
 [ ] Every numeric error code cited matches its name in the SDK IDL or the program's own error table
 [ ] After any edit to a manifest-covered report, regenerate the manifest and re-verify with sha256sum -c
 [ ] PoC is reproducible by triager from a fresh state
+[ ] Body carries runnable PoC source, not only a fenced log block
+[ ] Every figure recomputed from the artifact the body cites, basis points included
+[ ] No citation to a local path the platform cannot open
+[ ] PoC sits in the report body as a fenced block, not a gist or attachment; fences counted at column 0 before the paste
+[ ] Field values fit the rendered form's maxlength; counts checked programmatically
+[ ] Attachment format is in the form's accept list; TXT/PDF/ZIP evidence bundle built when accepted
+[ ] Hardening note opens with "no finding, no reward requested" and asks which channel
+[ ] Email handoff gives subject, body path and numbered send steps; agent did not send
+[ ] Submission handed off as field-by-field text + attachment path; agent did not submit
 ```
 
 ---
@@ -496,11 +571,20 @@ Authorization: Bearer ACCOUNT_A_TOKEN
 
 ## Program-rule alignment and honest proof claims
 
+When a report mixes evidence tiers, label each finding as live-confirmed, mock-confirmed, or source-only in its status line and in the pre-severity answers. A live control in one finding does not upgrade a mocked sibling; a mock proves the code path, not the deployed behavior.
+
 When a PoC relies on a declared substitution (a substituted signer key, a synthetic balance, a controlled
 clock), quote the program's verbatim proof or eligibility rule in the report and label the risk in the
 opening section. State separately which part of the proof is visible from program logs or chain data before
 the substitution matters, and which step needs it. WHY: eligibility is judged before severity, and a
 substitution disclosed only in a footnote reads as concealment rather than honesty.
+
+When the substitution is a patched rejecting layer (for example, a blockifier check gated off so a flow-test harness can emit execution info), say exactly which layer was patched and that the layer under test was untouched. Call the result a soundness or divergence finding unless a victim path reaches loss of funds; a patched builder is not an exploit, and a triager will treat an overclaimed payout as a false positive.
+
+When the program excludes curator, manager, or other privileged-role decisions but names the exact impact
+class, the opening scope paragraph is not a footnote: quote the class verbatim, name the attacker role and
+victim, and state why the protocol-enforcement gap controls rather than the role's discretion. A hidden role
+precondition reads as concealment. The structure lives in the `finding-validation-gate` skill's scope and submission-order reference.
 
 Claim independent verification or reproduction only when a persisted artifact supports that exact claim.
 Name the supported fact instead of upgrading it, for example "a separate agent re-read 19 configuration
@@ -519,7 +603,23 @@ Carry a first-class "what I am not claiming" section in submission reports too: 
 classes that were measured but not individually reproduced, and conditions never observed live. WHY: a
 bounded claim survives triage; a claim that has to be walked back does not.
 
+When the finding is a design observation rather than an exploit, write it as one: open with the gross
+mechanism and the countervailing economics, state that the protocol's docs call it intended and that
+net impact is negative or zero, and submit at the lowest valid reward tier. Do not use theft, exploit,
+or drain framing for behavior the protocol documents as intended; a triager reads that as a
+false-positive signal. If the program's reward table has no informational tier, file at Low only after
+telling the operator that Informational is not paid.
+
+Governance-authorized minting is not unauthorized minting. If the attacker passes a proposal through the
+deployed quorum, the mint is authorized by governance. Call it a quorum or parameter risk, disclose the
+trusted Gov role and any admin or design exclusion, and do not use the Critical unauthorized-minting
+bullet unless the program explicitly pays governance capture.
+
 When the operator asks you to name your shortcomings, produce an unsanitized limitations ledger with concrete process mistakes (wrong target, stale claim, undetected layout defect, unverified assumption, skipped check), not an apology. Pair it with a ranked list of remaining surfaces, each with its unblocking condition, and deliver it in the requested format. WHY: the operator wants a usable review document a later session can act on, and a ranked lead list turns the self-critique into work.
+
+## Closed or out-of-scope findings are portfolio samples
+
+When the program is finished, paused, or the affected file is explicitly out of scope, the report is a portfolio sample. Put the program status and the exclusion in the header, do not imply it was submitted, and do not price a submission fee or promise a payout. Keep the root cause, PoC and fix precise; a technically correct finding on a dead program is not a payable report. If the operator wants it for a portfolio, say which parts transfer (the bug class, the PoC, the fix) and which do not (severity, payout, platform credit).
 
 ## Cross-check dossier (independent-review package)
 

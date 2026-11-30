@@ -274,6 +274,20 @@ Sumber: writeup "I Found a CSRF Vulnerability by Analyzing Cookies" oleh yOnly_,
 
 ---
 
+## 5c. SameSite=Strict dan re-fetch DevTools di Chrome (CTBB, 6 Mei 2026)
+
+Sumber: writeup "Breaking SameSite=Strict in Chrome" oleh tim Critical Thinking. Bug browser nyata, tapi butuh korban membuka DevTools setelah mengunjungi halaman penyerang. Jangan klaim sebagai CSRF jarak jauh biasa.
+
+- [ ] SameSite=Strict bukan batas absolut. Kalau target punya service worker, uji jalur re-fetch yang dipicu DevTools atau cache browser
+- [ ] Rantai: halaman penyerang mengirim POST lintas site, cookie Strict tidak ikut. Korban membuka DevTools di tab target. Inspector Resource Content Loader melakukan re-fetch dengan `kNoCors + kOnlyIfCached`, service worker meneruskan `fetch(event.request)` dari origin target, cookie Strict ikut, body POST terkirim ulang
+- [ ] Precondition: target punya service worker (cukup SW cache atau push biasa), dan korban membuka DevTools di tab target setelah POST pertama
+- [ ] Bukti: POST lintas site tanpa cookie, momen DevTools dibuka, request re-fetch dari SW, dan efek state change di akun korban
+- [ ] Jangan naikkan klaim ke ATO penuh tanpa menunjukkan aksi sensitif yang benar-benar tereksekusi
+
+> Pelajaran tahan lama: atribut cookie adalah kebijakan browser, bukan jaminan. Uji jalur re-fetch internal browser dan service worker, lalu ukur preconditions sebelum klaim severity.
+
+---
+
 ## 6. OAuth / SSO: siapa yang memegang tiket login?
 
 - [ ] Mapping alur lengkap: GraphQL start login -> Id + URL provider dengan `state` -> popup -> code -> tukar jadi `?t=` -> redeem jadi session cookie
@@ -290,6 +304,32 @@ Sumber: writeup "I Found a CSRF Vulnerability by Analyzing Cookies" oleh yOnly_,
 - [ ] Tiga celah "low" bisa dirangkai jadi ATO. Jangan berhenti setelah satu celah OAuth terlihat kecil
 
 Fix yang benar: ikatkan login attempt ke browser yang memulai (cookie unik, wajib saat redeem), jangan pakai ulang ID publik sebagai token redemption, callback exact match, redirect URI exact match di IdP, exchange redirect URI disimpan server untuk web dan mobile, state single-use plus PKCE, dan tujuan pascalogin pakai path relatif.
+
+## 6b. Open Dynamic Client Registration di server MCP/OAuth (voorivex, 3 Feb 2026)
+
+Sumber: "Shaking the MCP Tree: A Security Deep Dive" oleh Voorivex Team. Finding asli pada beberapa server MCP, tanpa angka bayaran. Pola DCR sudah lama ada di OAuth, tapi MCP membuat endpoint ini jauh lebih umum.
+
+- [ ] Cek `/.well-known/openid-configuration` dan `/.well-known/oauth-authorization-server`, ambil `registration_endpoint`
+- [ ] POST ke endpoint registrasi tanpa autentikasi. Kalau 200 atau 201, DCR terbuka. Daftarkan client dengan `redirect_uris` milik sendiri
+- [ ] Buka consent screen dengan client hasil registrasi. Cek apakah `client_name`, logo, deskripsi, atau `redirect_uri` direfleksikan tanpa encoding. Payload `</script><script>alert(location.origin)</script>` di redirect_uri menguji refleksi di dalam tag script
+- [ ] Uji SSRF lewat path normalization: redirect_uri yang diawali path whitelisted, lalu `..%2F` menuju endpoint OAuth internal, ditambah open redirect ke host sendiri
+- [ ] Uji juga `token_endpoint_auth_method: none`, grant types, dan apakah client bisa membaca token atau code milik client lain
+- [ ] Bukti: respons registrasi, halaman consent yang mengeksekusi payload, request SSRF, dan respons internal yang terbaca
+- [ ] Remediasi: DCR butuh autentikasi atau allowlist, redirect_uri exact match, encoding di consent screen, dan validasi path setelah normalisasi
+
+> Pelajaran tahan lama: fitur kenyamanan OAuth (DCR) memindahkan kontrol pendaftaran client ke penyerang. Di server MCP, consent screen dan redirect_uri adalah permukaan baru yang jarang diuji.
+
+## 6c. Double decode pada redirect_uri (voorivex, 21 Mar 2026)
+
+Sumber: "Story of Abusing a Fully Secured redirect_uri in an OAuth Flow" oleh Voorivex Team. Finding asli, target tidak disebut, klaim one-click ATO. Validator memblokir semua bypass standar.
+
+- [ ] Kalau semua bypass standar gagal, uji double encoding. Validator sering decode sekali sebelum validasi, lalu fungsi redirect decode lagi sebelum mengirim Location
+- [ ] Payload dari artikel: `https://a.com%2523%40www.company.com/api/bin/openid/login`. Decode pertama menghasilkan `%23@www.company.com`, validator membaca `@` sebagai pemisah userinfo sehingga host dianggap `www.company.com`. Decode kedua mengubah `%23` jadi `#`, sehingga browser membuka `a.com` dan code ada di fragment
+- [ ] Uji variasi encode lain sebagai hipotesis, bukan bagian dari finding: `%2523` untuk `#`, `%40` untuk `@`, dan kombinasi dengan `?` atau `;`
+- [ ] Bukti: nilai redirect_uri persis, respons validator, header `Location` mentah, URL final di browser, dan `location.hash` di halaman penyerang yang berisi code
+- [ ] Remediasi: validasi URL setelah decode final, bandingkan host hasil parse kanonik, exact match, dan jangan decode ulang sebelum redirect
+
+> Pelajaran tahan lama: validasi dan eksekusi harus memakai representasi URL yang sama. Setiap decode tambahan setelah validasi adalah celah.
 
 ## 7. SQL injection lewat identifier, bukan value
 
@@ -490,6 +530,8 @@ Sumber: case study analitis @masimshahzad dari disclosure publik Daniel/hackermo
 
 ## Urutan kerja singkat
 
+Nomor di bawah adalah urutan kerja, bukan nomor bagian.
+
 1. Mapping referensi objek, parameter pilih kolom, dan parameter query pada endpoint print/preview/export
 1b. JS bundle: petakan endpoint sebelum redirect, uji header auth kosong, cek source map yang terekspos
 1c. CSPT: uji nilai URL yang dipakai JS menyusun path request, traversal + null body pada endpoint permissions
@@ -499,6 +541,8 @@ Sumber: case study analitis @masimshahzad dari disclosure publik Daniel/hackermo
 3. Endpoint turunan: bandingkan 403 vs 200
 4. Mass assignment: field ekstra di response, fuzz, lintas endpoint
 5. OAuth: bandingkan nilai tiap langkah, cek binding token, exact match callback, custom-scheme deep link, dan URI exchange di sisi server
+  - OAuth DCR MCP: cek registration_endpoint terbuka, consent XSS, SSRF path normalization
+  - OAuth redirect_uri double decode: `%2523%40`, cek Location mentah dan fragment
 6. SQLi identifier: kolom ngarang, error oracle, trik alias
 6b. SSRF: uji redirect hop kedua terhadap allowlist
 6c. SSRF jalur sekunder: bandingkan alur utama vs alternatif, ukur latency kalau blind
@@ -508,6 +552,7 @@ Sumber: case study analitis @masimshahzad dari disclosure publik Daniel/hackermo
 9b. Race: burst HTTP/2 tersinkron pada alur kupon/saldo
 9c. Path normalization: matrix parameter smuggling pada path policy
 10. Session: regenerasi dan atribut cookie
+  - SameSite=Strict: uji re-fetch DevTools + service worker
 10b. Cookie remember-me: differential lintas origin nyata, jangan percaya SameSite saja
 10c. Reflected XSS: semua titik refleksi, bypass tag WAF, dan flag HttpOnly sebelum klaim ATO
 10d. Config-driven XSS: baca bundle pihak ketiga untuk source dan sink, decode JSON breakout, baseline nilai jinak, lalu ukur dampak sebelum klaim tier
@@ -626,3 +671,17 @@ Dari one-liner X @YXN0cm8 (23 Nov 2026, empat caption payload):
 | `%22%2C%22title%22%3A%22alert(3140723)%22%2C%22title_tag%22%3A%22ScRiPt%22%2C%22z%22%3A%22` | JSON breakout ke nama tag setelah didekode konsisten, tetapi tidak ada target maupun bukti eksekusi | Ya, hipotesis 10d-B |
 
 Cek provenance tambahan: kartu reward yang diposting 23 Nov bertanggal 25 Sep 2026, kartu SSRF 22 Nov bertanggal 18 Okt 2026, kartu XSS 20 Nov bertanggal 11 Sep 2026. Jadi caption "Just got a reward" tidak selalu berarti reward baru. Severity dan nominal di kartu adalah klaim yang ditampilkan platform, bukan penilaian yang diverifikasi di sini.
+
+## Arsip Bug Bounty Daily (26 Nov 2026)
+
+Sumber: bugbountydaily.com, 621 entri. Yang dipakai di checklist ini hanya pola OAuth dan client-side yang bisa diuji ulang. Sisanya ada di `reports/bbdaily-shortlist-tech-2026-11-26.md`.
+
+| Artikel | Status | Dipakai |
+|---------|--------|---------|
+| Story of Abusing a Fully Secured redirect_uri (Voorivex, 21 Mar 2026) | Finding asli, target tidak disebut, klaim one-click ATO | Ya, pola 6c |
+| Shaking the MCP Tree (Voorivex, 3 Feb 2026) | Finding asli pada server MCP, tanpa angka bayaran | Ya, pola 6b |
+| Breaking SameSite=Strict in Chrome (CTBB, 6 Mei 2026) | Bug browser nyata, butuh DevTools terbuka | Ya, pola 5c dengan caveat precondition |
+| Never Trust the Output (slonser, 7 Jan 2026) | Riset AI agent dan MCP, bukan Web/API | Tidak, cross-map ke agent-mcp-codebase-audit |
+| Claude Code, GitHub Actions, Angular, GitHub X-Stat, StubZero, Grafana, Google AI | AI agent, supply chain, cloud, platform | Tidak, catatan teknis terpisah |
+
+Semua klaim bounty dan status perbaikan di tabel ini adalah klaim penulis, kecuali CVE yang sudah dicek di NVD.

@@ -100,6 +100,14 @@ Notes:
   entries to the guard or test them until the operator approves. Label non-EVM
   entries and unresolved host chain ids instead of coercing them into
   `evm:<chain>:<address>` rules.
+- When the post claims a reward change, decode the escaped
+  `\"programRewards\":[` flight array with `raw_decode` instead of trusting
+  the rendered tier table. Each row carries `severity`, `assetType`,
+  `maxReward`, `minReward`, `rewardModel` and `rewardCalculationPercentage`.
+  The same payload carries `launchDate` and `updatedDate`; `legacy.web_rewards`
+  and `legacy.smartcontract_rewards` hold the currently rendered payout strings.
+  Empty `knownIssues` or `audits` arrays there are not proof that no audits
+  exist, so check the project docs before calling a target unaudited.
 
 ## HackerOne (hackerone.com/<team>)
 
@@ -135,7 +143,10 @@ Checks that change the verdict:
 - **Asset named in a post**: grep `identifier` for the exact host or path
   before confirming the claim. A named endpoint can be its own `URL` asset
   added years after the program launched, rather than covered by a wildcard.
-  Report that row's `updated_at` as the date the program added the asset.
+  Report that row's `created_at` as the date the program added the asset.
+  Compare `updated_at` with sibling rows first: when every eligible row shares
+  one `updated_at`, it is a program-wide policy refresh, not an asset-specific
+  change.
 - **"Tier N"**: look up the row. Tier 1/2/3 are commonly `OTHER` assets with no
   reward meaning. Do not convert them into payout bands. If the policy has no
   numeric reward table, say so and label any quoted dollar ceiling as history
@@ -150,6 +161,31 @@ Checks that change the verdict:
   response/triage/bounty times, total bounties paid and the severity reward
   table when published. An Early Access invite rule (N reports over two years
   plus a success-rate threshold) is a separate gate from the public program.
+
+### HackerOne reward table versions
+
+The policy page rendered by Jina can omit the numeric reward table while the
+program still publishes one. Read:
+
+```
+https://r.jina.ai/https://hackerone.com/<team>/bounty_table_versions
+```
+
+The reader returns per-asset rows (asset names as bold labels), the four
+severity columns in order, and program stats (total bounties paid, 90-day
+paid and report counts, last resolved report). For a post quoting a reward
+figure, locate the exact asset row instead of the headline range: a program
+can pay $250-$50,000 overall while the named MCP or SDK asset is capped at
+Medium and pays a much narrower band.
+
+HackerOne bounty tables allow a `range` or a `fixed` value per severity. The
+Jina reader flattens a range into adjacent dollar amounts with the separator
+removed, for example `$250$750` and `$500$2,000`; read those as Low $250-$750
+and Medium $500-$2,000, not as four separate severity tiers. Cross-check the
+scope export's `max_severity` and any policy clause capping client software,
+marketing sites or mobile apps: a row marked `max_severity: medium` plus a
+client cap clause makes a printed High or Critical band unreachable for that
+asset. Report the practical ceiling beside the printed table.
 
 ## Immunefi audit competitions
 
@@ -217,6 +253,48 @@ reproduction test is still a real bug, just not payable to this researcher.
 Pair the classification with the next step: hunt adjacent code, not the
 listed ground.
 
+## Guardian Defender contests
+
+The contest page is a React shell. Read the public API instead; it returns the
+same content as JSON without login:
+
+```
+GET https://api.guardianaudits.com/api/contests
+GET https://api.guardianaudits.com/api/contests/<contest-uuid>
+GET https://api.guardianaudits.com/api/terms/current
+```
+
+From `data.contest`, `rewardPools` is keyed by severity, with `maxPool` and
+`maxPerFinding` per tier; `requiresKyc`, `lifecycleStatus`, `isActive`,
+`startDate`, `endDate`, `githubRepoUrls` and `report` carry the gates and the
+attached review. `lifecycleStatus: "published"` plus `isActive: true` is the
+live signal. From `data.terms.text`, read Sections 5 to 8 for the Critical
+definition, testing limits, award capacity and payment conditions. The terms
+are central and can override the contest brief.
+
+Rules that change the verdict:
+- `maxPool` is a ceiling, not escrow or a guaranteed share. A brief can
+  promise proportional scaling while the terms say capacity is a ceiling with
+  no pro-rata entitlement. Quote both and treat the terms as controlling.
+- Sponsor-funded High and Medium pools can be zero. Guardian decides validity
+  and amount, including zero, and can override a sponsor decision.
+- KYC is an explicit contest flag. Payment can require identity, age,
+  sanctions, tax forms (W-9, W-8BEN, W-8BEN-E), an invoice, and verification of
+  every contributor. Only a written "Payable Award Notice" creates an
+  obligation; a dashboard status does not.
+- Testing is local forks and isolated systems only unless the brief says
+  otherwise. Mainnet, public testnets, live contracts and real assets are
+  banned. Submissions are confidential and the researcher assigns IP in the
+  submission to Guardian.
+- Read the contest repo's `docs/known-issues.md`, `docs/review-boundaries.md`
+  and `docs/contracts-scope.md`. Count issue rows by status and report
+  category; Resolved, Acknowledged and OOS rows are known ground. Scope is the
+  baseline-to-final diff in listed files, so a whole-file audit wastes time.
+- When the brief names one scope commit and the repo's review doc names
+  another, resolve both through the GitHub API and follow the brief while
+  flagging the discrepancy for operator confirmation. An unresolvable SHA is a
+  documentation discrepancy, not proof the brief is wrong.
+
 ## Sherlock (audits.sherlock.xyz)
 
 Reader returns the "Impacts and rewards" table (severity × impact × reward,
@@ -236,6 +314,42 @@ carries `payout`, `displayCurrency`, `liveSinceTimestamp`,
 product links. Transcribe one `evm:<chain-id>:<address>` rule per entry into
 the scope guard instead of regexing addresses from rendered text, which loses
 the chain assignment.
+
+### Repo-pinned scope: `nonContracts`, `selected` files, and drift
+
+A repo-pinned program carries its scope in `scope.nonContracts`, not
+`scope.contracts`: each entry has `repoName`, `branchName`, `commitHash` and a
+`files.children` tree whose leaf `data` objects carry `filePath`, `selected`
+and `audited`. Parse the scope object by finding the unescaped marker
+`"scope":{"contracts":` after `replace('\\"','"')`; a plain
+`find('"scope":')` can land on the word inside a description and then
+`raw_decode` fails. Run the `"payout":<n>` regex only after the same unescape.
+
+- Count only `selected: true` leaves as payable files. A 400-file tree with 34
+  selected is a 34-file scope; the rest is context, not surface.
+- Before ranking the program, compare every pin with its branch HEAD:
+  `repos/<repo>/commits/<pin>` for the pin date,
+  `repos/<repo>/branches/<branch>` for the head, and
+  `repos/<repo>/compare/<pin>...<branch>` for `ahead_by` and `files`. Cache by
+  `(repo, sha)` because several programs reuse the same repo.
+- High drift means the LIVE code is not the PAID code. Treat it as a
+  disqualifier, not as fresh surface: findings must land in the pinned commit,
+  so everything merged after it is out of scope even while the repo looks
+  active. A program absorbs new code only when its scope says "latest main at
+  time of submission" (Cantina-style) or when it bumps the pin.
+- A recent `pushed_at` is not scope freshness. It can be a hardening branch,
+  CI, generated bindings or docs; confirm the pin date and the selected set.
+- Sherlock deposit and AI rule: the platform default is 250 USDC in native
+  USDC on Polygon (`0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359`) per report,
+  shown per severity as `severities[].depositAmount`. It is refunded when the
+  report closes unless the report is spam, AI-generated or clearly out of
+  scope. KYC is required at payout only when the program page says so.
+- Reconcile the payout clauses before budgeting. A page can print a floor
+  ("min 80,000 USDC for Critical") and a percentage cap ("no more than 10% of
+  funds at risk") that contradict each other at current TVL. Compute 10% of
+  live TVL and of the largest chain, compare with the floor and the headline
+  ceiling, and put the unresolved question to the team instead of assuming
+  the floor applies.
 
 ### Audit Engine (audit-engine.sherlock.xyz) is a different product
 
@@ -413,6 +527,141 @@ an independent money signal; neither alone decides go/no-go.
   it was verified, rather than reporting "no data found".
 - Pair TVL with scope size: a billion-dollar protocol with a huge, crowded
   surface is a harder hunt than a small protocol with two in-scope contracts.
+- Before treating a failing test suite as a product bug, reproduce it in WSL
+  with the repository's required runtime major version and the FULL repo
+  layout, not just the subpackage under test. On this host, Windows failures
+  from POSIX chmod 0700/0600 expectations, symlink EPERM, or shell-script CLI
+  spawn (ENOENT / WinError 193) are harness artifacts; the same suites went
+  green in WSL with Node 20 and Python 3.12. WHY: those tests assert POSIX
+  permissions and executable scripts, not target behavior.
+- Copy the whole repo into WSL before concluding a test failure is real. Test
+  files commonly reach sibling directories by relative path (parent
+  `.github/workflows`, repository-root `abis`, sibling language packages), so a
+  partial copy creates path-only failures that poison the baseline.
+- For Go targets, install the Go toolchain in WSL and run `go test ./...`
+  there rather than adding a Windows toolchain. WHY: the POSIX environment is
+  what the tests expect and a clean `ok` line per package is the baseline that
+  later PoC work must preserve.
+- Before preparing a pinned Foundry fork, prove the RPC can serve historical
+  state for EVERY in-scope address, not only the headline contracts. Write a
+  read-only fork test that asserts `code.length > 0` on each address and run
+  it before writing any exploit; an archive-capable endpoint is a prerequisite,
+  not a detail to discover mid-PoC. Keep alternates and re-run the probe before
+  each new pinned test, because a public endpoint can start gating archive
+  requests behind a token after an earlier successful run.
+- When compiling a historical npm-based Solidity repo with Foundry, the npm
+  package root is NOT the Foundry library layout. `@openzeppelin/contracts@4.x`
+  ships `proxy/`, `token/` at the package root, while Foundry auto-remaps
+  `@openzeppelin/contracts/` to `<lib>/openzeppelin-contracts/contracts/`.
+  Copy the package into `lib/openzeppelin-contracts/contracts/` (same for
+  `contracts-upgradeable`) before `forge build`; otherwise imports fail even
+  though `node_modules` is installed. Forge's auto-remappings win over config
+  remappings here. Also install `forge-std` plus its `ds-test` submodule when
+  the repo's test directory imports `forge-std/Test.sol`, even for a targeted
+  `--contracts` build on a fresh cache.
+- When live bytecode does not match any repo commit, check Sourcify before
+  hunting for a missing commit: `GET
+  https://sourcify.dev/server/v2/contract/<chainId>/<address>?fields=all`
+  returns `match`, `matchId`, `compilation.compilerSettings`, `sources` with
+  full content, and `runtimeBytecode.onchainBytecode`. A verified exact match
+  can differ from the repo only because the deploy script rewrote placeholder
+  address constants (repo has `address(0)`, deployed source has real addresses)
+  while the contract file itself is byte-identical. Recompile the Sourcify
+  sources and compare keccak after stripping CBOR metadata; if the normalized
+  hashes match, the source is identified and line numbers in the unchanged
+  contract file are valid. BscScan's reader can hit a CAPTCHA wall here, while
+  Sourcify's keyless API stays available.
+- For a large native-client target, recon one concrete recent diff at a time
+  instead of sweeping the tree. Pull the commit with
+  `gh api repos/<o>/<r>/commits/<sha>`, confirm the PR's base branch is the one
+  actually shipped, then write the verified behavior into a per-target recon
+  file with an explicit skip list. Why: most commits and issues are maintainer
+  work or known ground, and unbounded reading produces narrative instead of a
+  testable hypothesis.
+- For a pinned dependency, compare both directions before hunting untested
+  ground: `<pin>...<main>` lists commits the pin is behind, and
+  `<main>...<pin>` lists commits ahead. Filter the behind set to functional
+  fixes first; most entries are merges and revert pairs. Why: a raw ahead/behind
+  count looks like a backlog of fixes, while the real unshipped delta can be
+  zero.
+- When two in-scope repos have an upstream/fork relationship, read the upstream
+  fix PR body before auditing the fork. An explicitly adapted fix already
+  validated downstream counts as known ground: record the pair as one skip-list
+  entry and check whether the fork's dependency pin includes the upstream
+  commit instead of building a second differential harness. Why: the same fix
+  can appear twice in one program's scope, and treating the copy as a fresh
+  lead duplicates work.
+
+### Negative-control probe discipline
+
+- When a behavioral fixture is too expensive to build, write a source-order
+  guard that parses the function body with the language AST and asserts the
+  relative position of the calls introduced by the diff. Label it explicitly
+  as a source-order guard, not a behavioral PoC, and record the missing fixture
+  as remaining work. Why: it pins the regression cheaply without pretending
+  runtime behavior was exercised.
+- Before writing a differential assertion, read the upstream reference
+  implementation's actual conversion for the parameter under test. A plausible
+  expectation such as "hex string must decode to bytes" can be wrong when both
+  clients store the raw string bytes by design. Why: a wrong oracle produces a
+  failing test that looks like a target bug and wastes triage time.
+- Treat a failing negative-control test as an oracle check first: inspect both
+  the target and the reference implementation, correct the expectation if the
+  reference agrees with the target, then rerun. Only report a finding when the
+  two implementations genuinely diverge on a boundary the program pays for.
+- Before calling a differential mismatch a finding, check whether the differing
+  value is produced outside the function under comparison. A transaction replay
+  that omits a consensus block reward is not in conflict with direct state
+  reads of that reward; pin the confirmed exclusion as expected behavior in the
+  test and keep comparing fields the function actually owns. Why: a scope
+  mismatch inside the harness looks identical to a product bug until the
+  producing layer is identified.
+- When probing Rust RPC surfaces, enumerate test modules in subdirectories as
+  well as top-level files, and call methods through the generated server trait
+  from `#[rpc(server, namespace = ...)]` rather than the source trait. Why: a
+  submodule such as `header/tests.rs` is invisible to a top-level grep, and the
+  macro-generated trait is the callable API.
+- Initialise OnceLock-backed dynamic config in unit tests before asserting that
+  an RPC setter wrote to it; an uninitialised store makes the setter a silent
+  no-op and the test fails for the wrong reason. Why: production startup does
+  this initialisation, so the test harness must mirror it.
+
+### Bytecode drift verification for upgradeable targets
+
+- Resolve the live implementation from the EIP-1967 slot
+  `0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc`
+  with `cast storage <proxy> <slot> --block <pinned>` and take the last 20 bytes.
+  Read state variables from the PROXY address, never from the implementation
+  address. Compare `cast code <impl> --block <pinned>` with the artifact's
+  `deployedBytecode.object` from both the deploy commit and the post-audit HEAD.
+  Hash the raw bytes and again after stripping the trailing CBOR metadata (the
+  last two bytes encode its length). Why: metadata can differ without a code
+  change, and a match to either artifact decides between "not deployed" and a
+  provenance or audit-coverage drift.
+- Call a version getter such as `versionInfo()` on the live implementation
+  before sweeping commits for a match. If the version string matches the last
+  commit that touched the contract, do not search older commits; the mismatch
+  comes from build inputs, not source history. Deployment scripts often rewrite
+  placeholder constants in a shared Config.sol with real addresses before
+  compiling, so a clean checkout cannot reproduce the deployed artifact.
+  Report the unmatched keccak as drift, not as a vulnerability.
+- A fork test that calls a privileged-only function by `vm.prank`ing the trusted
+  role is a boundary validation, not an exploit. Write negative-control tests
+  with exact expected reverts for the guards being checked, report a passing
+  guard as an honest negative, and never present "prank succeeded" as impact.
+  Why: a privileged role doing its job proves nothing about an unprivileged
+  caller, and a false finding wastes triage time.
+- For single-path fork validation, do not install `forge-std` just to get
+  `Test.sol`. Declare a minimal `Vm` interface in a scratch test with only the
+  cheatcodes actually called (`createSelectFork`, `envString`, `envUint`,
+  `prank`, `warp`, `expectRevert`), read the RPC URL and pinned block from env
+  vars, and keep the harness outside the audited repo. Why: dependency installs
+  on this host can fail on Windows permissions and drag test-directory imports
+  into a targeted build, while a small interface compiles in seconds.
+- Read the target's channel IDs and role constants before crafting a message or
+  a cross-chain package. A wrong channel constant produces a generic
+  "unrecognized package" revert that looks like a guard but only says the
+  harness used the wrong ID.
 
 ## Self-hosted bounties: eligibility lives on the main site, not the policy page
 
@@ -500,6 +749,14 @@ gh api "orgs/<o>/repos?per_page=100" \
 ```
 
 Decision rules:
+- Inspect the `pull_request` field before calling a GitHub `/issues` entry an
+  issue: that endpoint returns PRs too. An open fix PR is still maintainer work,
+  but the wrong label changes both the liveness read and the known-issue skip
+  list.
+- When `gh api` hits repeated TLS handshake timeouts on several calls, retry
+  the same routes with urllib and a browser User-Agent with a few attempts.
+  The record is often reachable; the timeout is one client's transport, not a
+  missing PR or issue.
 - Call it "maintainer alive" only on a recent human commit, merge or comment
   by the maintainer. A recent `pushed_at` from a bot branch, scheduled fuzz
   runs, `action_required` fork PRs and fresh hunter issues are all compatible
@@ -550,6 +807,30 @@ Decision rules:
 - Lead with the liveness verdict and its dates, then the chain evidence, then
   the implication for payout. Offer to hold off on the PoC until the
   maintainer confirms in writing.
+
+### Live product state behind a single-page app
+
+A product dashboard is usually a small HTML shell that renders everything from
+its own JSON API. Read the API, not the pixels:
+
+1. Fetch the app root. A few-KB `<!doctype html>` with one hashed script
+   (`/assets/index-<hash>.js`) is an SPA shell, not the product state.
+2. Fetch that bundle and regex it for hostnames (`https?://[a-z0-9.-]+`), the
+   API base (a literal such as `/api`) and path literals
+   (`"/(indexers?|status|rewards?|stats)"`). A status microsite named in the
+   bundle is often the real data source.
+3. Call the base plus each path. Unknown routes on an SPA host answer the same
+   HTML shell with HTTP 200, so a 200 is not proof an endpoint exists: check
+   `Content-Type` and parse JSON. A 404 from `/api/status` while
+   `/api/indexer/status` returns JSON means the route guess was wrong, not that
+   the API is missing.
+4. Infer the unit before quoting a figure. Match one value against a known
+   constant from the docs: a 6.25 block reward appearing as `625013089` proves
+   1e8 base units. Never assume decimals from a field name.
+5. Confirm any reported height against a second, independent source for the
+   same chain (a public explorer or indexer API). A few-block lag between a
+   service's own index and an independent tip is normal; a large divergence
+   means the dashboard is stale or the labelled network is wrong.
 
 ### Read-only Solana claim verification
 
@@ -604,11 +885,94 @@ programdata = b58(raw[4:])                       # 4-byte version, then 32-byte 
 print(programdata, rpc('getAccountInfo', [programdata])['result']['value'])
 ```
 
+## Self-hosted bounty payout ledger and explorer liveness
+
+A self-hosted program that publishes a machine-readable payout history hands
+you its real price. Re-derive it instead of repeating the post.
+
+Ledger shape (one observed form, field names vary):
+`GET https://<host>/api/bounty/payouts` returns
+`{totalUsd, count, received, payouts:[{id, date, severity, component, title, usd, wallet}]}`.
+Fetch it and compute in Python, never by eye:
+
+```python
+rows = d['payouts']
+assert d['totalUsd'] == sum(r['usd'] for r in rows)   # headline vs ledger
+paid_rate = d['count'] / d['received']                # report acceptance
+median = statistics.median(r['usd'] for r in rows)
+by_component = collections.defaultdict(list)
+for r in rows:
+    by_component[r['component']].append(r['usd'])
+day_one = sum(r['usd'] for r in rows
+              if r['date'] == min(x['date'] for x in rows))
+```
+
+Read these before ranking:
+- `max(usd)` is the most the program has ever paid. When it sits far below the
+  page's "up to" ceiling, quote the paid maximum and call the ceiling unproven.
+- The median plus the count at the minimum tier tells you whether this is a
+  micro-payout program. A majority at one small fixed amount is a volume
+  program, not a bounty for a specialist.
+- `count / received` is the paid-report rate. A low rate over a short window
+  means the easy surface was already swept.
+- The day-one share of total spend dates the sweep. When most of the money went
+  out in the first day or two, plan on what the ledger still shows as unfixed,
+  not on the launch surface.
+- `severity` can be the reporter's self-declared label and can disagree with
+  `usd` (a "critical" paying less than a "high"). Report the dollar column.
+- Wallet concentration shows whether a few accounts farm the minimum tiers. It
+  is effort context, not a claim about validity.
+- When the policy says impact is judged by "the funds that are really at risk
+  today", low contract payouts are a policy outcome. Check live balances and
+  usage before hunting that pool.
+
+### Blockscout API for a new or L2 chain
+
+Many recent L2s and appchains expose Blockscout at
+`https://<chain>.blockscout.com`. A plain `urllib` fetch with a generic UA can
+answer HTTP 403; use `curl` with a full browser header set, including a
+`referer` of the explorer host:
+
+```bash
+curl -s -H 'accept: application/json' \
+  -H 'user-agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36' \
+  -H 'referer: https://<chain>.blockscout.com/' \
+  https://<chain>.blockscout.com/api/v2/addresses/<addr>
+```
+
+Endpoints and what each settles:
+
+| Endpoint | Fields that matter |
+| --- | --- |
+| `/api/v2/addresses/<addr>` | `is_contract`, `is_verified`, `creator_address_hash`, `coin_balance`, current block |
+| `/api/v2/addresses/<addr>/counters` | `transactions_count`, `token_transfers_count`, `gas_usage_count` |
+| `/api/v2/addresses/<addr>/token-balances` | token symbol, decimals, balance, exchange rate |
+| `/api/v2/addresses/<addr>/token-transfers` | which asset actually moves through the contract |
+
+Rules:
+- `is_verified: false` on an in-scope contract means review starts from bytecode
+  or needs the source from the team. Report it as a work-cost gate, not as a
+  red flag by itself.
+- A contract with a handful of transactions and a zero balance has almost no
+  funds at risk today. Under a funds-at-risk policy that caps the reward, price
+  the hunt accordingly instead of assuming the headline tier.
+- Compare the product homepage's chain list with the bounty page's address list
+  before auditing. A homepage can show live deployments on Base, an L2 and
+  Solana while the bounty page lists in-scope contract addresses on only one
+  chain; the unlisted deployments are unpaid work until the program says
+  otherwise.
+- The same contract can be verified on one chain's explorer and unverified on
+  another. Report per deployment, never as one program-wide "verified" claim.
+
 ## Payout asset reality check (token-denominated bounties)
 
 "Critical $10,000-$25,000 USD equivalent, paid in TOKEN" is a nominal figure,
-not cash. Before ranking the program, check whether the token can actually be
-sold:
+not cash. For a self-hosted program, check the landing page as well as the
+policy: the policy's severity table can be USD-denominated while the homepage
+says "Earn your reward with TOKEN". Attribute the payout asset to the page that
+states it and report the USD table as a valuation range, not cash. Note any
+wallet-address or KYC-before-payment clause from the same policy. Before ranking
+the program, check whether the token can actually be sold:
 
 1. Pull the contract address from the program's own terms and confirm the token
    is deployed read-only: POST `eth_getCode` with `["<address>", "latest"]` to
@@ -643,6 +1007,22 @@ sold:
    explicitly promises token quantity and schedule but not market value, with
    payout after a future launch, is unpriceable today: never convert its token
    count to USD or imply cash.
+   Then compute the ratio that decides planning: headline maximum ÷ 24h
+   reported volume. When the top of the critical band is a large fraction of one
+   day's volume, the award cannot be cashed without moving the price, so quote
+   that tier as nominal and say so in the verdict. Compare the live price with
+   the payer's own recent buying too: a buyback or treasury transfer that
+   averaged a materially higher price shows the operator is already marking the
+   token down. That is a cash-position signal, not a bounty term, so keep it in
+   the risk section.
+
+   Size the real bounty budget from the project's own treasury page when it
+   publishes a distribution history. A line reading "reserved for ... bounty and
+   retroactive rewards" with a date and a transaction id is genuine budget
+   evidence, but attribute it precisely: it can predate the program being vetted
+   and can cover several programs, so call it an allocation signal, never "the
+   pool for this program". Compare it with the headline maximum; a reserve far
+   smaller than one top-tier award tells you what a maximum claim would consume.
 3. Cross-check an independent token-risk page and record its score and the
    concrete signals (liquidity, team, holder distribution). Label it as that
    site's assessment, not a proven fact.
@@ -786,6 +1166,12 @@ not only on the program page. Fetch the security/threat-model chapter, the
 individual layer pages it links, and the program's classification examples
 before suggesting where to hunt.
 
+For privacy products, treat the product's own security architecture page as
+part of the threat model: transient server-side plaintext, zero-access history,
+no-log and ephemeral-chat claims are declared boundaries, so a report that
+restates one without crossing a data or account boundary is intended behavior.
+WHY: the program pays for data harm, not for restating published design.
+
 - Separate declared boundaries from detection tripwires. Docs that call a
   regex denylist a "tripwire" and a syscall or OS jail the "physical boundary"
   are telling you which layer is worth attacking and which failures another
@@ -794,10 +1180,52 @@ before suggesting where to hunt.
   explicit exclusion list in the verdict. Runtime-built payloads, user-confirmed
   transactions, deliberately enabled local capabilities and an assumed-compromised
   administrator are pre-rejected report patterns, not lead material.
+  A repo's `docs/security-boundaries.md` that names issue IDs is a primary-source
+  skip list, and so are `doc/maintenance-invariants.md`, audit-response PR
+  descriptions, and sections headed "known gap, deliberately not patched".
+  Each named behavior is already documented as intended, so a report restating
+  it is a known issue under the bounty policy. Enumerate those IDs as
+  "bukan bug" entries in the durable file before proposing a hypothesis. WHY:
+  the program has already answered exactly those reports, and policies exclude
+  known issues.
+- Search for prior public reports and vendor verdicts on the exact product and
+  AI pattern before proposing a hypothesis. A previously closed informational
+  report plus a policy exclusion for that content class makes the pattern known
+  ground; require a materially different impact chain before spending PoC time.
+  WHY: novelty and known-issue gates reject resubmissions even when the
+  technical observation is correct.
+- Transcribe scope from the disclosure policy, not from download pages or app
+  stores. A vendor can ship desktop or beta clients while the policy lists only
+  web and mobile assets; report those clients as out of scope instead of
+  treating product availability as eligibility. WHY: scope rows, not download
+  pages, decide payout eligibility.
+- Treat an open maintainer fix PR that describes the exact weakness as known
+  ground, not a fresh finding. Reproduce it in a probe, confirm the PR is still
+  open and unmerged, then record it in the skip list instead of drafting a
+  report; policies that exclude known issues will reject a resubmission. Why:
+  the maintainer has already acknowledged the behavior, so the remaining value
+  is tracking whether the fix lands, not filing the same claim again.
+- Read maintainer comments on a closed, unmerged fix before calling the
+  behavior an unfixed bug. An explicit rationale for keeping the current
+  behavior makes it an intentional design choice, not a gap. Also query the
+  PR's base branch: a fix merged into a development branch can be absent from
+  the main branch, so compare the branch actually shipped before claiming the
+  code is still vulnerable. Why: PR state, merge status and deployment branch
+  are separate facts, and collapsing them produces a duplicate or a false
+  finding.
 - Trace every named bypass path: env kill switches, policy exemptions, audit
   overrides, handlers that skip the central gate. Each is a test hypothesis,
   but only counts when the report shows impact crossing an intended boundary,
   not that the switch merely exists.
+- Convert each documented "not a bug" and each named bypass path into an
+  executable negative-control probe in the project's own test framework before
+  proposing a report. Assert the exact expected refusal for every guard, and
+  add one probe for an explicit opt-in exemption: if the check passes only
+  after the operator calls `extend()`, `permissive()` or an equivalent switch,
+  record it as a trust boundary in the skip list, never as a finding. Re-run
+  the whole suite after adding the probe file so the baseline stays green.
+  WHY: a passing guard is an honest negative, and an operator-enabled
+  exemption is a design choice the program already accepts.
 - Use scenario-to-severity examples as the target spec. A headline ceiling can
   be negotiated with no guaranteed payout while lower tiers are fixed amounts;
   transcribe both and say plainly which figure can be planned around.
@@ -805,9 +1233,72 @@ before suggesting where to hunt.
   it is private. Report "public source unavailable, docs and live endpoints
   only", not "no source code exists". Check sibling public repos for readable
   execution code before calling the surface docs-only.
+- For a web-app target, enumerate public JS chunks from the webpack runtime's
+  chunk map before claiming a feature is absent. The runtime file's `k.u` or
+  `__webpack_require__.u` function lists every `assets/static/*.chunk.js`;
+  fetch them concurrently into a scratch folder and grep for feature strings.
+  Label authenticated app chunks as unavailable until the operator supplies an
+  account: their absence from the public bundle means "not publicly
+  retrievable", not "feature absent". WHY: a marketing root and a login shell
+  ship only shared chunks, so a missing feature string is a visibility gap, not
+  a negative result.
 - State the automation gate explicitly. A ban on high-volume or indiscriminate
   scanning is not a ban on agent-driven analysis, but say what the policy
   actually permits before planning a workflow.
+- When AI is permitted, transcribe the request-rate cap and the human-review
+  clause together. Rate caps can be aggregate across scanners, scripts, AI
+  agents, accounts and IP addresses, and an unreviewed AI-generated report can
+  be closed as Spam even when it contains a correct finding. State both before
+  planning an agent-driven workflow, and keep the final read-through with the
+  operator.
+
+### Crypto and multi-variant library recon
+
+- Compare guards across parallel protocol variants only where the underlying
+  mechanism is the same. ECDSA versus EdDSA, or keygen versus resharing, often
+  have different fields because one path uses Paillier, MtA or ZK proofs and the
+  other does not. Extract every `ValidateBasic` body into a table and classify
+  each difference as protocol-driven or same-mechanism; only the latter is a
+  candidate finding. Why: a guard that is correct on one curve can be a
+  false-rejection bug on the other, and the project's invariant document often
+  says exactly that.
+- Before claiming a ZK verifier accepts non-canonical input, enumerate the
+  checks it does perform: modulus usability (positive, odd, composite, bitlen
+  window), response range, gcd with the modulus or NTilde, generator
+  canonicality, proof-part arity from the byte constructor, and the order of
+  those checks relative to `Jacobi` or modexp. Read the shared validation
+  helpers first; a check that looks absent in the verifier may live inside
+  `IsCanonicalGenerator` or `IsUsableUnknownOrderModulus`. Why: the cost of the
+  expensive operation is often the only real impact of a missing early bound,
+  and reporting a check that already exists wastes triage time.
+- Treat a project's maintenance-invariant document and audit-response PR
+  descriptions as the authoritative skip list for crypto targets. Sections
+  titled "known gap, deliberately not patched" or invariants explaining why an
+  apparently redundant check exists are already-answered report patterns.
+  Record them as "bukan bug" before proposing a hypothesis.
+- Look for checked-in differential fixtures before fetching the reference
+  implementation's source. A compatibility PR can carry `cases.json` plus an
+  `expected.json` generated from the upstream client and a consumer test that
+  replays both. Run that consumer test in the target project's own framework:
+  it is the cheapest verified cross-client comparison and avoids guessing which
+  upstream commit or endpoint to query. Why: the fixture already encodes the
+  reference behavior, and a static diff cannot tell whether the wrapper still
+  matches it.
+- Classify cross-path readiness asymmetry before calling it a finding. When one
+  gate checks `enabled && synced` and a parallel gate checks `enabled` only,
+  ask which side is stricter and whether the stricter side merely suppresses
+  local action. A conservative asymmetry that withholds local output until the
+  node is ready is a design choice, not fund loss or state corruption. Why:
+  two different predicates on the same feature look like a missed guard, but
+  the miss can be the safe direction.
+- Start with manifest parsing and one targeted test for a large native-client
+  repo, not the whole build. `cargo metadata --no-deps` proves the workspace
+  resolves, then run the single named test. If a full compile exceeds the
+  foreground timeout, move the same command to a background process with a log,
+  report it as still running, and never claim pass or fail from a killed
+  foreground build. Offer a cloud sandbox for the full compile. Why: a killed
+  build leaves only compiler progress, and presenting that as a result poisons
+  the evidence chain.
 
 ### MCP endpoint as a bounty asset
 
@@ -816,6 +1307,12 @@ platform's scope export first (on HackerOne the `identifier` can be the full
 `https://host/mcp` as its own `URL` asset with `max_severity: critical`). Then
 probe read-only, in this order:
 
+0. When the post names only a bare MCP host, resolve the endpoint PATH from
+   the official client's README or config before probing. An endpoint env var
+   default such as `AIRTABLE_MCP_ENDPOINT=https://mcp.<host>/mcp` names the
+   real path; the bare host root can return 404 "MCP proxy endpoint not found"
+   while `/mcp` answers 401. Reading root first and stopping there produces a
+   false "endpoint dead" verdict.
 1. `POST <mcp-url>` with a JSON-RPC `initialize` and headers
    `Content-Type: application/json`, `Accept: application/json, text/event-stream`.
    A `401` with `WWW-Authenticate: Bearer` and `{"error":"invalid_token"}`
@@ -873,5 +1370,10 @@ probe read-only, in this order:
   token choice is deliberate, not a technical constraint; state that.
 - KYC-before-payout is the norm on Sherlock/Immunefi; note it as a gate, not
   a blocker.
+- For a self-hosted program whose reward page calls the tiers standard ranges
+  and reserves the maximum for exceptional cases, report the tiers as ranges
+  and the ceiling as exceptional rather than a guaranteed top band. WHY: a
+  case-by-case panel can pay anywhere inside the band or decline the outcome,
+  so a fixed-price reading overstates what the researcher can plan around.
 - A short-window competition on a large codebase is a workload claim — pair
   it with the cloud-offload recommendation rather than a plain "go for it".

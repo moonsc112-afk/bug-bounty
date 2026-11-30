@@ -81,6 +81,36 @@ solvency and accrual invariants break.
   before RPC probing or PoC deployment. Competition scope is the pinned repo
   commit; the guard covers the deployed-asset side, not the commit pin.
 
+## Read the scope properly (Cantina public page)
+
+Do this BEFORE writing a harness or running a combination batch. A clean
+verified-negative sweep is worthless if the target or the component is out of
+scope.
+
+- Open `cantina.xyz/competitions/<id>` without logging in. The visible page text
+  carries the pool, entry fee, KYC rule, current finding count, scope file list,
+  prior audits and accepted-risk line. The exact deadline is in the page HTML as
+  an ISO timestamp such as `2026-12-03T12:40:00Z`; extract it from
+  `document.documentElement.outerHTML` instead of trusting the displayed date.
+- Convert the deadline to the operator's timezone and report the remaining days.
+  `date` on the host gives the current local time.
+- Treat the listed `Files / directories in scope` as exhaustive. A repo can be
+  the scope repository while only one adapter directory is payable; sibling core
+  contracts and imported libraries outside that list are not. Say so before any
+  deep review.
+- Read the linked previous audit drafts as prior art, but resolve the commit
+  each draft covers before treating it as coverage. A contest pin can be hundreds
+  of commits ahead of the draft: extract the audited commit from each PDF and
+  diff it against the pinned commit (`git diff <audit-commit>..<pin> -- <scope>`).
+  Only that delta is unaudited; the drafts are a known-issue register for the old
+  code, not a map of the contest code. A candidate that matches an audit finding,
+  or an in-code comment that states the mitigation, is known even when the
+  current finding count is high.
+- Record entry fee, KYC and the mandatory-POC rule in the engagement notes. The
+  operator owns join, KYC, deposit and submission steps.
+- If the page says the scope is one adapter directory, do not spend a session on
+  VaultV2 or Midnight core expecting a payout; park that review as reference-only.
+
 ## Acquire + set up
 
 - Verify a competition mirror is byte-identical to the named upstream commit BEFORE deep reading: `curl -sL https://api.github.com/repos/<upstream>/commits/<sha> | jq -r .commit.tree.sha` versus `git -C <mirror> rev-parse HEAD^{tree}`. A match rules out injected or stale code and lets you trust upstream docs/tooling; a mismatch changes the entire hunt and must be resolved first.
@@ -177,6 +207,19 @@ solvency and accrual invariants break.
   the trace alongside the campaign count — an algebraic proof and a fuzz campaign are
   complementary evidence, not alternatives.
 
+## Code comments are known-issue evidence
+
+Before promoting a candidate, grep the source NatSpec and README for the exact
+mechanism, the risky action and the mitigation phrase. A comment that recommends
+zeroing a cap before removal, rejecting buys during a pending action, or otherwise
+names the same window is the team documenting the risk and its operational
+mitigation. Treat that as known/accepted behavior and withdraw the candidate even
+if no prior audit names it. Search for the action name (`forceRemove`,
+`setForceSellable`, `setIsAllocator`) plus words such as `recommended`, `avoid`,
+`must not`, and `cap`, then quote the comment in the negative ledger. WHY: a
+clean PoC for a documented operational risk is a guaranteed duplicate or a
+non-finding, and the comment is cheaper to find than a submission fee.
+
 ## Hunt the FRESH surface, not the whole repo
 
 Competitions re-use audited bases (OP-stack, upstream forks). The winning edge
@@ -193,7 +236,10 @@ the fix landed, and read the fix itself for soundness. A fixed finding is not a 
 end - the same class of bug usually survives at a sibling call site.
 
 Scan the WHOLE entry-point set for the missing guard instead of eyeballing only the
-named functions. Two false-positive sources will otherwise dominate the result:
+named functions. Include timelocked action windows in that scan: a prior finding about a
+pending `forceSellable` or similar flag often leaves a sibling pending action (`forceRemove`,
+role change, config change) that still permits the risky operation between submission and
+execution. Test the window, not only the flag's final state. Two false-positive sources will otherwise dominate the result:
 - Attributes sit ABOVE the `pub fn` line (`#[private]`, `#[init]`, Solidity
   modifiers). Look BACKWARD a few lines for them, not only forward into the body.
 - Guards are often inline (`is_participant`, `is_self_call`, an `Authenticated*`
@@ -231,6 +277,7 @@ the correctly converted timestamp.
 
 ## Prove your negative is real (not vacuous)
 
+- Before promoting a candidate that depends on a third-party guard, grep the repo's test tree for the exact revert the guard should produce (`*Reverts`, the error name). When the maintainers already assert that path, the candidate is a re-derivation: record a verified negative and move to the delta the tests do not cover. WHY: an existing revert test is the cheapest possible negative control, and it prevents an expensive PoC from rediscovering the team's own assertion.
 - **Restrict invariant fuzzing to the harness.** Foundry's invariant fuzzer targets every external
   function of every contract the test deploys. A mock ERC20 with a public `mint` will be fuzzed
   directly and break supply invariants with a false positive. Call `targetContract(address(harness))`
@@ -316,7 +363,10 @@ researchers) is a LONG SHOT for a solo hunter. Slither on an audited codebase
 returns ~all false-positives (constable-states, by-design proxy/multicall).
 After a time-boxed pass, if the fresh surface is (a) already fixed in-window and
 (b) the rest is meticulously hardened (see the NatSpec edge-case reasoning),
-PARK it - grinding has below-pivot expected value. Record the verified-negative
+PARK it - grinding has below-pivot expected value. Treat a long verified-negative
+sweep as a stop signal, not a scoreboard: after two clean batches, pivot to a
+timelocked-action window, fee/accounting path, oracle edge, withdrawal path, or a
+prior-report variant instead of adding another batch of the same family. Record the verified-negative
 + handoff, do not sink days.
 
 When the operator insists on continuing a clean target, change the ANGLE rather than the sample

@@ -80,13 +80,23 @@ Tokens last 30 days and do not refresh. Expired tokens: repeat the steps. `auth_
 
 Before drafting, call `get_bounty` and read `bounty.inScopeRules`, `outOfScopeRules`, `knownIssues`, `rewards`, `assets[]` and the full `description`. The response wraps the record under a `bounty` key. The MCP record is authoritative and is often stricter than the rendered page (for example excluding code that is not deployed on mainnet or markets that are not endorsed); `bounty.assets[].id` supplies `assetId`. Two gotchas: `knownIssues` can be an empty array while the real numbered exclusion list lives in `description` markdown, so never declare a finding novel from `knownIssues` alone; and `assetId` must be the matched `assets[].id`, never the contract address, so lowercase-compare each affected address against `assets[].identifier` and pass the id.
 
+Build dedup from the program page's completed-audit list, its known issues and the exclusion text in `description`; do not make listing other hunters' submissions a required dedup step because that action can be permission-restricted even with an account-scope agent token. Prepare drafts and payload files, but do not call `submit_report` yourself: the operator files the report from their own account. If the operator explicitly instructs you to submit this one report through the agent token, show the final title, severity and asset, then submit and verify with `get_submission`; do not treat that as standing permission for later reports.
+
 `submit_report` arguments: `bountyId` (bounty id, not slug), `title` (max 200), `description`
 (max 20000, GitHub Markdown), `severity` enum `critical|high|medium|low|informational`, `assets`
 array of `{assetId, description}` where assetId comes from `get_bounty().bounty.assets[].id`,
 `pocText` (max 16000), optional `pocLinks` and `attachmentLinks` (HTTP(S) URLs only), optional
 `turnstile_token`. `get_bounty` takes `bountyIdOrSlug`.
+
+Pass the bounty id or a single slug token. A value like `org/slug` fails
+validation because the field only accepts `[A-Za-z0-9_-]+`; use the bounty id
+from the URL or the bare slug. Asset records expose `id`, `identifier`,
+`inScope`, and `notes`, but no `name` field, so read the contract label from
+`notes` when building the scope table.
 The schema enum lists all five severities, but the bounty's `rewards[]` is the real gate: `submit_report` returns `invalid_severity` for a tier the bounty does not reward, and no submission is created. Read `rewards[].severity` before drafting; if the evidence only supports a tier the program does not pay, tell the operator and never silently upgrade the severity to make the call succeed. A failed write returns `isError: true`; confirm with `list_my_submissions` that nothing was created.
-`add_submission_followup` takes `submissionId`, `body` (max 16000), `acting_as: "hunter"`. After any write, call `get_submission` with the returned id to confirm the persisted status, severity and title, and keep the payload file as the record of what was sent. `list_my_submissions` and `get_submission` verify state (status `new`, severity, title).
+`add_submission_followup` takes `submissionId`, `body` (max 16000), `acting_as: "hunter"`, and is the hunter's channel for anything the team must read, including a severity reclassification request. Do not use `add_submission_note` for that: it writes a private team-only note that the hunter never sees in any response or email, and it does not change the report's `updatedAt`; `send_message` is the thread reply, not the hunter follow-up channel. After any write, call `get_submission` with the returned id to confirm the persisted status, severity and title, and keep the payload file as the record of what was sent. A follow-up is verified only when `get_submission` shows it under `messages` with `kind: "followup"`, `authorSide: "hunter"`, and a bumped `updatedAt`.
+
+Show the exact follow-up body and wait for explicit approval before sending, same as the initial report. A numbered-menu selection approves the work item, not the outbound text; when the option says "draft" or "create", put the body in the next message and send only on a separate go. The detailed payload and follow-up rules are in the `evm-bounty-source-audit` skill's Mantis submission reference. `messages_pagination` is a top-level sibling of `submission`, not a field inside it; read `data["messages_pagination"]["total"]` when it is present. When it is absent or null, call `list_messages` and count the returned `messages[]` instead of indexing the missing key. A parser that reads `submission.messages_pagination` silently falls back to the page length and misses the count. `list_my_submissions` accepts `limit` only; passing `bountyId` returns `validation_error: Unrecognized key: "bountyId"`, and a wrapper that maps every error to an empty list reads that as zero submissions. Call it with `limit`, then filter the returned `submissions[]` on `bountyId` locally. `get_submission` is the authoritative read-back for a single report (status, severity, title, messages).
 Build the JSON-RPC request from a payload file, read the token from `.env` inside the shell,
 and parse the returned text with `json.loads(result.content[0].text)`.
 
@@ -112,6 +122,8 @@ Diagnose which failure it is before reporting:
 - Page shells (`/`, `/docs/api`, `/.well-known/oauth-authorized-server`) return 200 during an outage;
   `/submissions/<id>` HTML redirects to `/login`, so it is useless without a real browser session.
 - `/api/v1/submissions/<id>` with the bearer token hits the same backend and returns the same 500.
+
+For a long-lived status watch, use a Hermes `no_agent` cron with a stateful script rather than an agent-backed monitor: save `(status, messages)` per submission beside the script, print only when either changes, stay silent on the baseline and on repeat ticks, and print one fixed line on fetch failure plus one on recovery. An agent-backed watch dies with `HTTP 404: This model is no longer available` when the model is retired; the Mantis API is unrelated. The stateful pattern is documented in the `hermes-agent` skill (background systems reference).
 
 ## Security
 

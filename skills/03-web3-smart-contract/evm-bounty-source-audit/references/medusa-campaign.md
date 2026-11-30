@@ -1,6 +1,6 @@
 # Medusa campaign (EVM second fuzzing engine)
 
-Use after the static read and the repo's own Foundry invariant suites (Foundry harness recipe: `references/solana-and-fuzz-harness.md`): Medusa is a different, coverage-guided engine aimed at the same fund-holding cluster. On a 16-core host a 6-worker campaign runs ~4k calls/s — a 15-minute run is millions of calls. Always smoke-run first.
+Use after the static read and the repo's own Foundry invariant suites (Foundry harness recipe: `references/solana-and-fuzz-harness.md`): Medusa is a different, coverage-guided engine aimed at the same fund-holding cluster. On a 16-core host a 6-worker campaign runs ~4k calls/s: a 15-minute run is millions of calls. Always smoke-run first.
 
 ## Where the harness lives (the one that costs a cycle)
 
@@ -11,18 +11,18 @@ Use after the static read and the repo's own Foundry invariant suites (Foundry h
 ## Config (medusa.json) essentials
 
 - `fuzzing.targetContracts`: contract NAMES as they appear in artifacts; Medusa deploys them itself, so they need no-arg constructors (or `constructorArgs` entries).
-- `testing.propertyTesting.testPrefixes: ["property_"]`; keep `assertionTesting.enabled: true` with the panic flags OFF (`failOnAssertion: true`; arithmetic/array/out-of-bounds panics false) — expected reverts are pruning (Medusa discards them), so only a failed assert or a `property_` returning false counts.
+- `testing.propertyTesting.testPrefixes: ["property_"]`; keep `assertionTesting.enabled: true` with the panic flags OFF (`failOnAssertion: true`; arithmetic/array/out-of-bounds panics false): expected reverts are pruning (Medusa discards them), so only a failed assert or a `property_` returning false counts.
 - On the crytic-compile Foundry path, avoid cheatcodes: `blockTimestampDelayMax` is the only time control, so size it to the protocol's windows to reach closed-by-time paths within a 100-call sequence. On the flattened-solc fallback below, cheatcodes ARE dispatched to the HEVM address and `vm.prank`/`vm.warp` work; do not strip them there.
-- `chainConfig.codeSizeCheckDisabled: true` for large harnesses; `slither.useSlither: false` (slither already ran — saves a compile pass).
+- `chainConfig.codeSizeCheckDisabled: true` for large harnesses; `slither.useSlither: false` (slither already ran: saves a compile pass).
 - Smoke config = the same file with `timeout: 90`; re-run it after every harness edit.
 
 ## Harness pattern that worked
 
 - One contract owns the whole fixture in its constructor: mock tokens, the real contracts under test imported from `src/`, and owner/guardian/brain set to the harness itself so privileged handlers are callable.
 - Bounded status-picker handlers (`for i in 1..count: if status(i)==X`) so each fuzz call finds an eligible object instead of reverting on a stale id.
-- **Accounts that must be `msg.sender`** on the crytic-compile Foundry path cannot be pranked in: deploy tiny bot contracts exposing `call<Method>(target, args)` — the bot address IS the account, and constructor-set approvals live on the bot. On the flattened-solc fallback, `vm.prank` is dispatched normally, so bots are optional there.
+- **Accounts that must be `msg.sender`** on the crytic-compile Foundry path cannot be pranked in: deploy tiny bot contracts exposing `call<Method>(target, args)`: the bot address IS the account, and constructor-set approvals live on the bot. On the flattened-solc fallback, `vm.prank` is dispatched normally, so bots are optional there.
 - Properties = conservation equations computable from live state alone: contract balance == Sum(open obligations) + Sum(open bonds); hold counters == in-flight item count; per-account stake sums vs token balance; books vs balances. `property_*() external view returns (bool)`; re-evaluated after every sequence.
-- Expected reverts (window closed, cap, threshold) are normal — do not try/catch them out; pruning is the fuzzer working.
+- Expected reverts (window closed, cap, threshold) are normal: do not try/catch them out; pruning is the fuzzer working.
 
 ## Run
 
@@ -56,6 +56,6 @@ When crytic-compile calls `forge clean` / `forge build --build-info` and the ins
 
 ## Pitfalls
 
-- **A property that fails on a 1-call sequence is almost always a HARNESS decode bug, not a contract bug.** Read the printed call sequence + property trace and check struct field ORDER in composite destructuring (`(, uint256 x,,) = getter(i)` — the 4th slot of a 4-field struct is not the 2nd) and event data-word offsets before writing anything down. Reproduce the claimed sequence in a Foundry unit test against the real contract; only a reproducible Foundry failure is a candidate finding.
+- **A property that fails on a 1-call sequence is almost always a HARNESS decode bug, not a contract bug.** Read the printed call sequence + property trace and check struct field ORDER in composite destructuring (`(, uint256 x,,) = getter(i)`: the 4th slot of a 4-field struct is not the 2nd) and event data-word offsets before writing anything down. Reproduce the claimed sequence in a Foundry unit test against the real contract; only a reproducible Foundry failure is a candidate finding.
 - If the failing call's trace shows it only reading state and returning (early return), the property's own arithmetic is the suspect, not the contract.
 - Medusa recompiles on start each run and replaces the previous `crytic-export/`; after moving or renaming the harness file, re-check the artifact before trusting "no tests found" again.

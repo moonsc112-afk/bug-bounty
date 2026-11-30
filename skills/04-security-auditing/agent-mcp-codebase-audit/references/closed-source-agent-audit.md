@@ -57,6 +57,17 @@ Use when the documented source repo is unavailable but the vendor publishes a de
 - Compiled bundles often keep readable names through esbuild's `s(fn, "name")` calls. Search for the resolver that returns `satisfied: true`, then walk its callers and each evidence field to its origin. Inspect both the resolver and its callers: a resolver can look permissive while every caller supplies only server-derived values.
 - Do not run the installer to answer a static question. Archive extraction is read-only; executing the installer is not.
 
+## Electron app.asar recovery
+
+When the vendor ships an Electron app, the agent bundle is often inside `resources/app.asar`, separate from the renderer under `resources/web-ui`.
+
+- Format: the first 8 bytes are the pickle header, a 4-byte little-endian header size at offset 4, the JSON directory at offset 16, and file data at `16 + header_size + offset`.
+- The JSON directory can carry trailing bytes; parse it with `json.JSONDecoder().raw_decode` instead of `json.loads` so the trailing padding does not raise.
+- Walk `files` recursively, create directories, and write each file from its `offset` and `size`. A 21 MB asar can expand to about 48 MB; extract to scratch and grep rather than reading the whole bundle.
+- Read `package.json` at the asar root for the desktop version and `resources/product-config.json` for the production build and commit. Compare both with any prior installer analysis before carrying earlier conclusions forward.
+- Grep the renderer assets under `resources/web-ui/assets` for the confirm and preview field names. The gateway bundle proves what is sent; the renderer proves what a human sees. If the renderer has no label for a field, the consent-mismatch hypothesis stays open and needs a screenshot.
+- If the app is running, its local gateway port and token files usually sit under the user profile. For Minara they are `~/AppData/Roaming/@minara/desktop/gateway-port.json` and `~/.minara/gateway-token`. Use them only for read-only verification and never print the token.
+
 ## Refuting consent-confusion leads
 
 A docs sentence naming a "caller-supplied confirm" is a lead, not a finding. Determine what the gate actually accepts as consent:

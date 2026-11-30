@@ -324,10 +324,18 @@ lines are safe to quote. KYC goes through the platform's designated process, nev
 report. WHY: submission bodies are logged permanently and program rules commonly forbid identity
 documents there.
 
+Quote fuzz volume as the sum of the measured per-target `execs:` counters in the campaign log, never
+rate multiplied by elapsed time: per-target rates differ by several fold and an estimated total can be
+off by an order of magnitude. Quote live balances with the block they were read at; a balance cited at
+write-up time has drifted from the analysis block and a reviewer will re-read it. WHY: campaign size
+and balance figures are the first numbers a later audit recomputes from the logs and the chain.
+
 Before submission, re-hash every artifact quoted in the report and confirm every referenced path exists.
 Regenerate the hash manifest in the same step as the final edit to any deliverable it covers. WHY: editing
 a report or helper after manifest creation leaves stale hashes that break the evidence chain a triager
-checks first.
+checks first. Delete manifest entries for planned-but-unproduced optional artifacts, such as screenshots
+listed in a send kit that were never generated: one missing path fails the whole `sha256sum -c` run and
+hides the entries that do verify. Mark the attachment N/A instead of leaving a placeholder.
 
 Confirm what a cited artifact actually SAYS before letting a claim depend on it: existence is not support.
 When a report attributes an independent verification, a second-person replay or a measured result to a
@@ -354,6 +362,18 @@ same pass. Its `--sample` mode writes clearly labelled non-evidence files for
 checking the tool itself. Never attach a sample file to a submission.
 
 ---
+
+## 7.5 Rendering a text-only evidence card when the form accepts images only
+
+Some self-hosted programs accept only jpg/jpeg/png/mp4/avi/mov/webm, so a terminal transcript or a markdown PoC cannot be attached. Render the code excerpt and the run output into one image:
+
+1. Write a standalone HTML card with a dark background, a fixed width around 1400 px, and three blocks: the vulnerable source excerpt, the dependency path that supplies the untrusted value, and the exact command plus its JSON output. Keep secrets and PII out by construction; this is synthetic evidence, not a captured session.
+2. Open it in a browser session that can read the local file. If the session is remote, serve the directory over HTTP instead of `file://`.
+3. Set the viewport to at least the content height with CDP `Emulation.setDeviceMetricsOverride` (width 1400, height `document.body.scrollHeight + 64`), then capture. A viewport shorter than the content clips the bottom of the card and the negative-control lines are the first thing lost.
+4. Copy the PNG to the audit root, record its dimensions and byte size, and confirm it is under the form's attachment limit.
+5. Reference it in the report as the evidence card and keep the runnable harness path in the text, because the image cannot be re-run.
+
+WHY: a text-only proof is unreadable to a triager when the form rejects text attachments, and a clipped card hides the negative controls that prove the check works for what it covers.
 
 ## 8. Post-Submission Hygiene
 

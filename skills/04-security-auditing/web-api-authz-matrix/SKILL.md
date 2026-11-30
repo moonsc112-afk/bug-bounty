@@ -26,7 +26,7 @@ Authorization bugs are the cheapest payable class in web2 work: no memory tricks
 
 - Decode the auth token (JWT payload, or the opaque-session equivalent) and list its claims before recruiting a second account. If no role/tenant/entitlement claim exists, authorization is enforced server-side, so the interesting question becomes which principal can obtain any accepted token at all.
 - Replay an authenticated-only GET with each session cookie alone and with none. The credential that returns 200 is what the API honors; swap that one in the matrix, not whichever cookie the UI happens to set.
-- Verify the login in the exact automation surface you will replay from. GUI desktop control and CDP-managed browser control keep separate cookie jars, so a successful login in one does not authenticate the other. WHY: building a matrix on a session you cannot read produces 401s that look like routing or authz results and stalls the whole test.
+- Verify the login in the exact automation surface you will replay from. GUI desktop control and CDP-managed browser control keep separate cookie jars, so a successful login in one does not authenticate the other. If the accepted session exists only in the GUI window, drive the matrix from that tab's DevTools Console with same-origin `fetch()` instead of exporting cookies. Read each probe result by writing it to `document.title` and reading `list_windows`, not from the console message tree, and re-capture to locate the `Console prompt` Edit before every submission. WHY: console output is tokenised into Text nodes and the AX tree caps long expressions, hiding the result below the cut, while a title marker is read verbatim and a stale element index can send input to the wrong control.
 - Distinguish a login-time gate (invite list, signup allowlist, SSO restriction) from an object-level gap. A rejected login is not an IDOR/BOLA/BFLA cell; report it as broken access control only with a token the API accepts plus evidence of the protected object it reaches. Map the exact identity claim the gate reads by comparing two accounts across every login provider: a signed IdP token outranks JS-writable mirror cookies, so editing those cookies changes the display but not the decision. Run the gate-mapping sequence in `references/login-gate-recon.md` before treating an invite wall as a finding; decode each provider's JWT issuer, exercise each auth route with a rejected identity, and test cookie rehydration and tampering separately. WHY: providers can point at different identity projects, and a server-minted session pair can be rebuilt without rechecking the gate.
 - For a local-first app, read the gateway admission check before filling the matrix. If a coarse gateway token is configured, every non-exempt route requires the same token and there is no per-user object boundary; if no token is configured, the Host/Origin gate decides remote reachability and a wildcard CORS list may still be restricted to loopback origins. Record which principal can actually reach the route before calling absent owner checks a finding.
 - Find the real gateway port from the listening sockets owned by the app process, then probe `/healthz`. Desktop apps often bind an ephemeral loopback port instead of a documented fixed port. WHY: a failed probe on 8080 is not an unreachable gateway, and treating it as one aborts a valid matrix before it starts.
@@ -35,6 +35,21 @@ Authorization bugs are the cheapest payable class in web2 work: no memory tricks
 ## Two accounts, one marker
 
 Create account A and account B from the same program alias, with distinct markers (`markerA`, `markerB`) in the fields you will compare. A same-tenant pair is enough for horizontal bugs; a higher-role account is needed for vertical ones. Record both login emails and object ids before testing.
+
+## Browser identities and session capture
+
+- Use one isolated browser session per identity (`browser_exec(session="bac-admin")`,
+  `bac-alice`, `bac-bob`), or one curl cookie jar per identity. Never reuse the admin session
+  for a low-priv request.
+- Do not type passwords into the browser tool or into chat. Use the browser vault, the
+  operator's already authenticated session, or a session file the operator exports. If a login
+  needs manual entry, hand off that one step.
+- Capture localStorage/sessionStorage with
+  `js("JSON.stringify({local:{...localStorage}, session:{...sessionStorage}})")`. Capture
+  HttpOnly cookies with `cdp("Network.getAllCookies")` or export the Cookie header from the
+  proxy. Write them to a gitignored file, never to chat.
+- A cookie captured in one browser profile does not authenticate a different CDP profile. Verify
+  the session in the exact surface you will replay from before building the matrix.
 
 ## Matrix shape
 
@@ -50,6 +65,14 @@ LIST/export | 200 | ??? | | |
 ```
 
 `???` is the only interesting cell. Every other cell is baseline confirmation.
+
+Expected is the correct authorization result for the cell (`403/404` for a
+denied object, `401/403` for an unauthenticated route, `200` for a required
+baseline), never the predicted verdict. `Status` carries `vuln` / `deny` /
+`tested`; `Observed` carries what happened. For a write row, mark `Observed`
+as `state changed` only after the victim read-back; a 200 without the read-back
+stays `200 allowed`. WHY: an Expected column that says `vuln` stops describing
+correct behavior, and a reader cannot tell a bypass from a baseline.
 
 ## Procedure
 
@@ -73,6 +96,21 @@ Anything weaker is a lead:
 - A token that carries `sub` and an id in the URL can pass by accident: the server may prefer the token. Change the id in the body too, and try without the token.
 - GraphQL returns 200 for errors; read `errors[].extensions.code` before declaring success.
 - A `user_id` overwritten in the body is mass assignment, a different class: keep it separate.
+
+## Adjacent classes in the same pass
+
+The matrix covers object and role. While the sessions are live, test these too:
+
+- Mass assignment: add `role`, `tenant_id`, `org_id`, `owner_id`, `price`, `status`, `approved`
+  to a low-priv update, then re-read as the user and as admin. A field that changes privilege or
+  another principal's data is a finding.
+- GraphQL: `node(id:)` with the other principal's global ID, aliases to batch IDs, field-level
+  resolvers, and mutations. Read `errors[].extensions.code`; a 200 with errors is not access.
+- Tenant headers and paths: `X-Tenant`, `X-Org`, `/t/{tenant}/`. A header trusted without a
+  membership check is cross-tenant.
+- State machines: invite acceptance, order/refund/approval transitions, password reset tokens.
+  Authorization often lives in the transition, not the read.
+- Response over-exposure: password hashes, MFA secrets, internal notes, other users' PII.
 
 ## Credential handling when the matrix needs API keys
 
@@ -107,10 +145,40 @@ No P1 without a real object class: a leaked draft title is P4, a leaked invoice 
 - A missing per-object owner check is not automatically cross-tenant. Map the coarse gateway token and the Host/Origin admission gate first; a local single-owner control plane can intentionally let any caller with gateway access edit any object id while still rejecting foreign origins. WHY: the object-role cell only exists for a principal the API actually accepts.
 - When an audited surface has no object classes, roles or authenticated sessions, record the matrix as N/A in the coverage ledger with the evidence that proves it (no object ids in the route map, no login routes, no role claims). Marking it N/A with evidence is a completed class, not a skipped one.
 
+## Scope and safety
+
+- Only test in-scope hosts and paths.
+- Use canary objects for write tests; never modify real user data.
+- Do not run destructive verbs against production without explicit approval.
+- Respect the program's rate limits. If a test would cross a tenant or a real user boundary, stop
+  and ask.
+
+## Tooling handoff
+
+- Passive sweep: Autorize (Burp) or the Caido Autorize plugin replays every proxied request with
+  low-priv and no-auth contexts. Use it to find candidates, not to prove them.
+- Structured matrix: AuthMatrix (Burp) or the Caido AuthMatrix plugin gives a role x request grid
+  for the critical endpoints.
+- Active verification: this skill, with `templates/bac-matrix.md` and
+  `templates/bac-report.md`.
+- Lightweight runner: `E:/tools/bacscan` (stdlib, no LLM) imports HAR,
+  OpenAPI, and Burp XML, supports GraphQL cases, introspection, and a
+  schema-to-case generator, and writes `matrix.md`, `report.md`, `evidence/`,
+  and `results.json`. Use it for repeatable matrices; use this skill for the
+  methodology and triage.
+- Local dry run: `E:/audit/bac-lab` has 7 planted BAC bugs and 3 correct denials. Run
+  `python bac_matrix.py --port 8099 --skill-out hermes-run` to generate a skill-format
+  `matrix.md`, `report.md`, and `evidence/` for a dry run, then reproduce a subset with
+  the operator's own sessions.
+- Comparison and limits: `references/tooling.md`.
+
 ## Support files
 
 - `references/login-gate-recon.md` - ordered sequence for mapping an invite/allowlist gate: auth-route inventory, JWT issuer comparison, four cookie tests, failed-callback cookie check, CDP frame disambiguation, and operator handoff for a second account.
 - `scripts/authz_matrix_runner.py` - stdlib two-principal matrix template. Copy it, edit `CASES`, and hand it to the operator to run in their own shell so credentials stay out of chat and results are redacted before the agent reads them.
+- `templates/bac-matrix.md` - matrix table and coverage summary to copy per engagement.
+- `templates/bac-report.md` - findings report skeleton with evidence and coverage.
+- `references/tooling.md` - Autorize/AuthMatrix/Caido/Argus comparison and limits.
 - A body-supplied object identifier such as `walletAddress` is not automatically an owned resource. A generated transaction payload for another address is not impact by itself: require a state change on that other principal's object, non-public data, or a side effect on the other account before calling it a finding. WHY: many APIs intentionally build calldata for arbitrary addresses, and the owner's signature remains a real gate.
 - Prove the endpoint honours the swapped credential before building the whole matrix. Send a no-auth control and an owner-positive control first; if the positive control fails, stop and fix the request shape instead of reading cross-principal results from a routing accident.
 - Do not treat an approval grant with only a broad chain or network plus an upper amount cap as a narrowly scoped permission. It is blanket approval for every matching call below the cap. Require an exact argument hash or a typed recipient, and read the grant back from the other principal before calling the write cross-principal. WHY: a constraint that looks like a safety limit still authorizes the whole matching class of actions.

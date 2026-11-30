@@ -5,6 +5,7 @@ Use this when a target has published audit reports and a README section that sum
 ## Rule 1: the README change summary is a claim
 
 - Read the named audit tags in the repo README, then run `git diff -w <audit-tag>..HEAD -- contracts`.
+- When one side reformatted whole files, normalize both sides before diffing: work on copies, run `forge fmt` in each tree, then `diff -u --strip-trailing-cr <audited>/<file> <fork>/<file>` and read only the surviving hunks. Why: formatter churn turns a handful of semantic changes into thousands of changed lines, so the real delta is buried and the pass gets spent re-reading unchanged code.
 - Filter comment-only lines before counting changed code; a large diff stat can be mostly NatSpec and formatting, but it can also hide real logic changes behind a short prose summary.
 - Sweep only the verified fresh surface. Re-reading heavily audited core code produces verified negatives, not findings.
 

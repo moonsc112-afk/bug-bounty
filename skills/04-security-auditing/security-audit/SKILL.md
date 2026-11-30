@@ -41,6 +41,10 @@ The agent, outside the target-controlled process, may make a disposable source c
 
 Use dummy principals, fixtures, and secrets. Do not probe deployed endpoints, external services, shared infrastructure, production identities, other users' data, or live control planes. Do not test availability against a live or shared process, publish artifacts, alter releases, spend paid API quota, or continue beyond the minimum local effect needed to establish a defect. If the decisive fact is outside source or the sandboxed fixture, report it as needing validation.
 
+## Static analysis on Windows
+
+For Solidity static analysis on Windows with a modern Foundry, use the flattened-solc workaround in `references/slither-windows-flattened-solc.md` instead of pointing Slither at the Foundry project.
+
 ## Full audit setup
 
 In full audit mode, resolve these values before reconnaissance:

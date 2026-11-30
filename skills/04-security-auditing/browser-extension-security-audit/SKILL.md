@@ -50,6 +50,10 @@ mechanics on this host. This file owns the extension itself.
    wallet extension and the one programs pay for. For a dApp website with no
    published source, use the fake-provider UI-versus-calldata differential in
    `references/dapp-ui-calldata-differential.md` instead.
+5b. When the static binding check passes, run the dynamic approval-window race:
+   `references/approval-window-race-probe.md`. It imports a test wallet through the
+   real UI, authorizes a local dApp, funds a local chain, and records the approval
+   timeline so a request replacement is not mistaken for a summary divergence.
 6. Check persisted-state paths: pending-transfer stores and recovery flows must
    reparse a stored summary with an expectation derived from the prepared command
    or payload fingerprint, never from the untrusted summary itself.
@@ -66,6 +70,10 @@ mechanics on this host. This file owns the extension itself.
 - A summary generated from the same prepared object that is signed, plus a
   pre-approval assertion comparing every security-relevant field, closes the
   mismatch class. Do not report a display-only concern as a signing divergence.
+- A second request from the same origin that closes the first approval window is a
+  replacement/self-DoS, not a signing divergence: the user sees the second summary
+  and signs the second payload. Treat it as payable only with an in-place summary
+  mutation or a proven click-on-A/sign-B.
 - A bare ERC-20 approval to a canonical spender is not a signing divergence by
   itself. Escalate only when the calldata encodes a different recipient, token,
   amount or minimum than the interface presented, or when the executed trade can

@@ -27,7 +27,10 @@ Prove the bug in the ACTUAL deployed program. Verified with solana-program-test 
 
 When the program's repo is private or the SDK is stale, treat CURRENT mined transactions as the
 ABI oracle, not the SDK types. Decode `getTransaction(..., encoding:"json")` instruction data from
-base58 and match `sha256("global:<snake_case_name>")[:8]` against the DECODED bytes; the arg shape
+base58 and match `sha256("global:<snake_case_name>")[:8]` against the DECODED bytes; a base64
+decode of that text does not error, it silently yields garbage, and the garbage 8-byte prefix reads
+as a brand-new instruction discriminator. Treat any unexpected discriminator as an encoding bug
+first: base58-encode the first 8 raw bytes and compare that prefix to the raw data before naming it. the arg shape
 falls out of the remaining byte count (a discriminator plus u32 versus plus u64). The base58 TEXT
 of a longer payload does not start with the base58 of its first 8 bytes, so a string-prefix match
 silently finds nothing and reads as "the instruction is never used".
@@ -234,11 +237,29 @@ A deposit instruction's destination collateral is the RESERVE's cToken supply va
 
 Before authoring a PoC, list `src/bin/` for an older `*poc*` binary aimed at the same instruction: an unwritten-but-unrun PoC from an earlier pass is free reconnaissance — building it costs a compile, and its first failures (an account-count rejection, a missing farm ix) are the deployed build teaching you the contract. Port its constants into a new bin rather than starting from a blank harness, and keep the fixture prefix per target (`ldN_*`) so two victims can coexist without clobbering each other's files.
 
+## Real dependency binary, not a mock
+
+When a finding's payability depends on a third-party program's guard (Circle GatewayMinter, a bridge verifier, an attestation program), a mock proves only what the harness does. Dump the deployed binary and its real state, patch only the trusted config, and run them in LiteSVM. A real-binary run that shows the dependency blocks the exploit turns the finding into a verified negative; a run where only the wrapper's own guards fire is a third-party-dependency note, not a payable bug unless an unprivileged route reaches the assets. Recipe: `references/litesvm-real-dependency.md`.
+
+## Prove the live state can reach the branch
+
+- Count real usage before investing in a helper or proxy program. `getSignaturesForAddress(programId)` plus one scan of the core program's recent inner instructions is two calls. Zero-byte instructions that failed with `InvalidInstructionData` are bot probes, not usage; a program with a handful of signatures has no funds at risk however clean its bytecode. Park it as a verified negative with the counts.
+- A share-math edge case is not a finding until the live pool can reach it. For a virtual-offset formula that misbehaves only when `A/S < 1`, read the pool's live reserves and monotonicity: if the design enforces `A/S >= 1` and the deployed pool is above 1, the branch is latent. Record the boundary arithmetic and the live ratio in the negative ledger instead of drafting. WHY: a mathematically correct over-mint at a ratio the pool cannot reach is a portfolio sample, not a payable bug.
+- For a withdraw-queue program, re-derive every pending-withdraw PDA and assert the sum of pending claims equals the escrow balance at several snapshots, including across a live unstake and a live withdraw. A clean equality turns "the accounting looks safe" into a reproducible negative; a mismatch localizes the defect to the queue. Pair it with a canonical PDA and vault bump check.
+
 ## Honesty rule
 
 Logic bug proven on deployed bytecode + conditional economic impact = reportable High with explicit preconditions; do not claim Critical without a live consumed path that ALSO passes the monetization gate — the consumer must be Active with LTV > 0 (a structurally reachable but Hidden/Obsolete or LTV=0 consumer cannot be exploited through collateral; read its live ReserveConfig before ranking escalation targets, and rank by Active + LTV, not by structural match alone). State what was NOT verified (other consumers, verifiable-build match). Quantify the exposure before fixing the rating: sweep the lender's positions, compute the price drop each deposit would need to exhaust its headroom, aggregate the debt that becomes liquidatable at each drop threshold, and join every reserve with the protection that actually holds its price. Then compare the cost of producing that drop (pool depth) against the payoff (liquidator bonus, or the extra borrowing capacity an inflated price unlocks): a real mechanism that is unreachable at a profit is High, and the quantified boundary plus its error bar belongs in the appendix — pushing the rating up without those numbers, or leaving the boundary unstated, is what a reviewer tests first. Recipe and reference numbers: references/klend-live-layout.md.
 
 Before concluding that a live-data source is blocked, spend one call on the cheapest falsification: fetch a known account of the program and compare its `owner` field, character by character, with the program id your query used. An empty `getProgramAccounts` on EVERY endpoint is more often a one-character id typo than a provider policy, and that mistake hardens into a wrong "the provider refuses this program" note that costs weeks.
+
+## LiteSVM unreleased ABI traps (verified Nov 2026)
+
+When a Solana target has no public source and a hardcoded authority blocks initialization, do not give up on a LiteSVM harness. `LiteSVM::new().with_sigverify(false)` accepts dummy signatures, so a hardcoded authority pubkey can be placed in the message as a signer without its private key; use `VersionedTransaction { signatures: vec![Signature::default(); n], message }`. Declare this as fixture substitution in the report, never as exploit evidence. The same trick lets a real mainnet transaction be replayed with its signer set intact after account substitution.
+
+Anchor account order can be recovered without source by error-oracle probing: fill every instruction slot with a dummy account, send, read `AnchorError caused by account: <field>`, fix that field, and repeat. Do not permute blindly; each rejection names the field and the constraint. A persistent `AccountOwnedByWrongProgram` after the correct token account is supplied usually means the field uses the classic SPL Token type while the live account is Token-2022, or the field is a program-owned wrapper rather than the token account itself. Check the account's program owner and data length before redesigning the order.
+
+RPC and binary traps: `getSignaturesForAddress` returns a bare array under `result`, while `getAccountInfo` returns `{context, value}`. JSON-RPC batch responses are unordered, so map them by `id`; zipping by position silently pairs a transaction with the wrong signature and makes every recovered sample look inconsistent. Solana BPF strings are chunked at 4 bytes, so instruction names and account field names need reassembly, but base58 pubkey constants (including hardcoded admins) are stored whole in `.rodata` and can be found with a plain string search. Raw 32-byte pubkeys from account data must be base58-encoded before `Address::from_str`; hex text is not a Solana address.
 
 ## Binary-level RE limits (verified Nov 2026)
 
@@ -285,3 +306,53 @@ The liquidation refresh contract (reverse placement, the duplicated farms post-i
 The money paths of a lending protocol beyond the oracle leg — order execution (permissionless executor, collateral priced from stored oracle values, gain `premium/(1 − δ) − 1`), autodeleverage preconditions, elevation-group call sites, flash-fee balance-delta checks, and how a CPI target must be pinned — plus the combined deposit+withdraw handler's stale-`initial_ltv` snapshot, the same-slot freshness guard that kills the elevation-group snapshot site, and the market-owner gate that closes the admin/emergency class — in references/lending-money-paths.md.
 
 Watch a lull band with a Hermes cron job instead of a process on the offload box: a script-only (`no_agent`) job every 5 minutes that prints nothing while the feed is healthy and one line when the band or a reset appears — a box process dies with the box, the cron survives sessions. Poll RPC inside that watcher with ~5 retries and a short backoff: a single transient read timeout otherwise becomes a failure notification that buries the real signal. When a cron traceback opens with `site.addsitedir` from the launcher wrapper, read the LAST frame for the actual cause. Before hand-rolling tooling for a Solana job, one catalog search is worth it: this environment's catalog carries a Trail of Bits `solana-vulnerability-scanner` skill plus several RPC-provider/PoC skills.
+
+### Adaptive-fee zero-liquidity gap PoC (verified Nov 2026)
+
+A pool whose current liquidity is zero can be pushed through a price gap for free: `compute_swap` returns `amount_in=0` while `advance_tick_group_after_skip` raises `volatility_accumulator`, and `update_major_swap_timestamp` marks the move as major. Reproduce at instruction level with `SwapV2` (the legacy `Swap` oracle account is read-only in the generated client, so its `load_mut` cannot update the fee variables; `SwapV2` marks the oracle writable).
+
+- Fixture a live pool by cloning the pool, oracle, mints, vaults and tick arrays from RPC into LiteSVM. Use dynamic tick arrays for current pools: discriminator 8, `start_tick_index` i32 at 8, `whirlpool` at 12, `tick_bitmap` u128 at 44, variable `DynamicTick` entries at 60. `getProgramAccounts` must memcmp the pool at offset 12, not 8 (offset 8 matches oracle/position accounts); live lengths are 148/260/372, not the fixed 9,988-byte TickArray. Decode the bitmap to find the nearest initialized tick above/below the current tick and measure the gap.
+- Set the bank clock AFTER the fixture's stored `reward_last_updated_timestamp` and oracle timestamps, or the deployed program rejects with `InvalidTimestamp 6022`. Use `solana-clock = "4.0"` matching litesvm 0.10; importing `solana_program::clock::Clock` from a 2.2 dependency tree produces a duplicate-crate `Sysvar` mismatch.
+- Seed the user input token account manually with a balance (165-byte token account, owner = payer) and leave vaults untouched; the transfer is zero because the gap has no liquidity. A one-unit `SwapV2` reaches the limit, leaves the input balance unchanged, and saturates the accumulator.
+- If the crate has both `src/main.rs` and `src/bin/*.rs`, set `default-run` or `cargo run` fails with "could not determine which binary to run".
+
+### xORCA (Pinocchio LST) LiteSVM harness (verified Nov 2026)
+
+Deployed `StaKE6...` is a small Pinocchio program. Load the dumped `.so` in LiteSVM 0.10, clone the state PDA `["state"]`, the ORCA ATA vault, both mints, and use the generated JS client for instruction layout: stake discriminator 0, unstake 1, withdraw 2, initialize 3, set 4. Account order is in `xorca/js-client/src/generated/instructions/*.ts`. xORCA uses Pinocchio system/token CPIs, so the default LiteSVM token program is enough; the pending-withdraw PDA is `["pending_withdraw", unstaker, [index]]` and is created by the program via `create_program_account_secure`, not pre-created.
+
+Use a memo instruction with a unique nonce in every transaction, including failed transactions, or LiteSVM returns `AlreadyProcessed` on the retry (the failed tx is deduped too). Set the Clock after the fixture's pending timestamp; withdraw before cooldown must fail with `Custom(6011)`. Invariants checked: user xORCA minted equals supply delta, vault increases by stake, escrow changes only on unstake/withdraw, `vault >= escrow`, and withdraw returns the recorded amount. Basic stake/unstake/withdraw passes as of 2026-11-30; multi-user and donation variants remain open.
+
+## Orca Rust SDK LiteSVM harness (verified Nov 2026)
+
+`rust-sdk/whirlpool` has a working LiteSVM harness (`src/tests/rpc.rs`, `RpcContext`). Two fixture files must exist in `target/deploy`, or every swap case panics at `rpc.rs:106/109`:
+
+- `token_2022.20250510.so`: dump it with `solana program dump TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb target/deploy/token_2022.20250510.so --url <mainnet RPC>`.
+- `whirlpool_immutable.so`: copying `whirlpool.so` makes the mainnet cases pass, but every immutable case fails with `DeclaredProgramIdMismatch 4100`. The immutable deployment needs a build whose `declare_id!` is `iwhrL...`.
+
+Adaptive pools are absent from the SDK helpers; build them from the generated client instructions. `InitializePoolWithAdaptiveFee` takes 16 accounts. The pool PDA is `["whirlpool", config, mint_a, mint_b, fee_tier_index_le]` (fee tier index, not tick spacing), the oracle is `["oracle", pool]`, and both vaults are fresh keypair signers. Create the tier first; a tier with `initialize_pool_authority = default` is permissionless. `swap_instructions` picks up the oracle for adaptive pools automatically, so position + increase-liquidity + swap works unchanged. A green run is `5 passed; 0 failed` in about 2s once compiled; the fifth test (`test_swap_fee_mint_adaptive_pool_litesvm`) creates a Token-2022 1.5% transfer-fee mint with `setup_mint_te_fee` and swaps through the adaptive pool.
+
+The legacy TypeScript SDK has the two-hop and transfer-hook LiteSVM suites, with prebuilt external programs in `legacy-sdk/whirlpool/tests/external_program/` (`transfer_hook_counter.so`, `whirlpool_immutable.so`, `token_2022.20250510.so`). Run its bundled Yarn 4 release directly; a global Yarn 1 fails on the state file:
+
+```bash
+node .yarn/releases/yarn-4.13.0.cjs install
+(cd legacy-sdk/common && node ../../.yarn/releases/yarn-4.13.0.cjs build)
+anchor build   # writes target/idl/whirlpool.json and target/types/whirlpool.ts
+(cd legacy-sdk/whirlpool && node ../../.yarn/releases/yarn-4.13.0.cjs build)
+(cd legacy-sdk/whirlpool && node ../../.yarn/releases/yarn-4.13.0.cjs vitest run tests/integration/v2-ix/two-hop-swap/two_hop_swap_v2.test.ts tests/integration/token-extensions/transfer-hook.test.ts)
+```
+
+That combination passed 246 tests in 43s on 29 Nov 2026. Without `anchor build` vitest dies on `./artifacts/whirlpool.json`; without the common-sdk build it dies on resolving `@orca-so/common-sdk`. LiteSVM's RPC does not implement `getTokenAccountBalance`; read the amount at data offset 64..72.
+
+## Raydium CPMM local harness (verified Nov 2026)
+
+`raydium-io/raydium-cp-swap` pins Anchor 1.0.2 and Solana 3.1.10, and Anchor 1.0's test runner spawns **surfpool**, not `solana-test-validator`. `avm install 1.0.2` fails with `os error 2`; download the release binary `anchor-1.0.2-x86_64-unknown-linux-gnu` and run it directly. Surfpool `v1.8.0` installs from its GitHub release tarball.
+
+Build with the localnet feature, or it will not compile:
+
+```bash
+CPSWAP_LOCALNET_ADMIN=<wallet pubkey> \
+PATH=~/.local/share/solana/install/releases/3.1.10/solana-release/bin:/usr/local/bin:$PATH \
+~/.avm/bin/anchor-1.0.2 build --ignore-keys -- --features localnet
+```
+
+`--ignore-keys` is required because the committed keypair does not match `declare_id`. With surfpool, only the **first test per process** runs to completion: its setup and swap transactions all confirm, but the next test's transactions die with `TransactionExpiredBlockheightExceededError` because blockhash does not advance between tests. `skip_blockhash_check = true` and `slot_time = 100` under `[test.validator]` do not fix it. Run one test per `anchor test` invocation: point `[scripts] test` at one file and append `--grep "<test name>"`, then restore the glob. That is a harness limit, not a program signal. Full CPMM fee, creator-fee and coverage notes: references/raydium-cpmm-notes.md.

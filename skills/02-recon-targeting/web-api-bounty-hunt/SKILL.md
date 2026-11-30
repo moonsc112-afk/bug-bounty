@@ -8,12 +8,12 @@ platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [BugBounty, Web, API, OAuth, MCP, Recon]
-    related_skills: [new-feature-bug-hunt, cspt-client-side-path-hunt, opportunity-vetting, dogfood, evm-bounty-source-audit, android-app-security-review, web-api-authz-matrix, race-condition-web-api, bounty-hunt-pipeline]
+    related_skills: [new-feature-bug-hunt, cspt-client-side-path-hunt, dom-clobbering-hunt, deserialization-hunt, opportunity-vetting, dogfood, evm-bounty-source-audit, android-app-security-review, web-api-authz-matrix, race-condition-web-api, bounty-hunt-pipeline]
 ---
 
 # Web / API / OAuth / MCP Bug Bounty Hunt
 
-> Phase router: `bounty-hunt-pipeline` (P0 to P6). Split the hunt by class: `web-api-authz-matrix` for object and role boundaries, `race-condition-web-api` for one-use flows, `agent-mcp-codebase-audit` when the target ships an agent or MCP surface.
+> Phase router: `bounty-hunt-pipeline` (P0 to P6). Split the hunt by class: `web-api-authz-matrix` for object and role boundaries, `race-condition-web-api` for one-use flows, `dom-clobbering-hunt` when HTML injection survives but script does not, `deserialization-hunt` when a cookie or field carries serialized Java, PHP, or .NET, `agent-mcp-codebase-audit` when the target ships an agent or MCP surface.
 
 Execute a security bounty against a web platform, REST API, OAuth provider, or
 hosted MCP server. Route elsewhere first: chain targets -> evm-bounty-source-audit
@@ -32,6 +32,10 @@ OAuth/OIDC provider, or hosted MCP server — recon through PoC and report draft
 Not for chain targets (evm/solana skills), program ranking (opportunity-vetting),
 or functional UI QA (dogfood).
 
+## Program-specific playbooks
+
+- Google and Alphabet VRP: read `references/google-vrp.md` before ranking surfaces. It maps the domain tiers, reward table, AI VRP, Mobile VRP, and the authz-first surface order.
+
 ## The one question that drives everything
 
 For every action that moves money, changes state, or crosses a tenant boundary:
@@ -44,11 +48,17 @@ exactly one. Find it.
 
 ## Always-on rules
 
+- A client-side cap or gate is not authorization. If the UI clamps a number, hides a creator tab, or refuses to build a query unless an owner flag is true, call the endpoint directly and check the server's owner and enum validation. Test creator-only earnings, subscriber rosters, profit-share changes and claim destinations with a second account; a 200 containing another account's data, or a stored value outside the UI's cap, is a finding.
 - Read the program's severity rubric AND its "Known and accepted" / "documented
   behavior" section FIRST. Documented behavior is not a finding; that section
   eliminates whole hypothesis classes before you spend a request. An API whose
   docs say reads need no key and accept any owner address is not an IDOR surface.
   A report is rated by the page as it reads when the report arrives.
+- When the scope table lists a wildcard web domain but a later clause excludes the same infrastructure (foundation websites, DNS, email), treat the target as UNRESOLVED, not authorized. Restrict yourself to passive public reads and ask the platform to name the exact in-scope host or path before any active probing. WHY: an inclusion row and an explicit exclusion clause for the same asset make authorization ambiguous, and a silent choice either wastes the hunt or breaches the engagement terms.
+- When the scope lists a product URL, confirm the URL is the app before planning web tests. A marketing or download page with no login and no dashboard is not the web surface: the real backend is named in the page's form chunk (`API_BASE_URL`, `fetch(`), and the shipped mobile or desktop binary is a separate scope question. Record the split and get written scope confirmation before active work on the API or the binary. WHY: a product page can be a static Next.js site whose only dynamic call is one account-deletion form, so testing its headers finds nothing while the real attack surface sits elsewhere.
+- Next.js soft-404: unknown paths can return 200 with the homepage and a shared ETag, so a 200 does not prove a route exists. Confirm a route from the build manifest or the live call. A 403 HTML block page is an edge/WAF verdict, not an application response, and must not be scored as a finding or as a defended endpoint.
+- For a `*.target` subdomain-takeover claim, enumerate hosts from Certificate Transparency, resolve CNAME/A, and open a candidate only when the CNAME points at a provider and the host serves that provider's unclaimed-resource fingerprint. A CNAME to a live Cloudflare custom hostname or a live Vercel project is not a takeover. Never register or claim the resource; stop at the DNS and fingerprint evidence. Why: the provider mapping is not the finding, the unclaimed resource is.
+- On a hosted Blockscout explorer, record the backend and frontend version and check the project's XSS history before scoring token-name or address-label injection. A missing CSP is hardening; a stored-XSS report needs a testnet token or contract metadata sink that reaches the browser DOM and executes. Before deploying a test token, query `/api/v2/tokens/<address>`; if the `name` comes back HTML-escaped (`&lt;...&gt;`), the indexer has already escaped the sink and the frontend test is unnecessary. Why: current Blockscout releases escape token names, and the CSP gap alone has no impact without an injection primitive.
 - Test only what you own. Honor the engagement rules literally: request-rate cap
   per host (commonly <5/s — sleep between probes), burst cap against your own
   account, stop at proof (reading another party's data = stop; keep id + count +
@@ -134,6 +144,18 @@ exactly one. Find it.
   issuers and error codes, and use REA plus browser/CDP where useful. Report the
   verified mechanics and the precise blocker; do not stop at the first rejected
   signup or present an untested bypass as a finding.
+- On x402 or pay-per-request APIs, decode the base64 `payment-required` header
+  inside the browser (`atob` plus `TextDecoder`) when the direct HTTP client is
+  challenged, and read the challenge's `resource.description` and JSON schema
+  descriptions as product documentation. A field the schema calls ignored, or
+  a description that names who performs the work, is an intended-behaviour
+  ruling that closes a finding about that field. Why: the challenge is the live
+  terms the server enforces, and it settles questions the static docs page may
+  leave open without spending a payment.
+- On x402, do not call a settled payment payload a replay bug when the server is idempotent per payment. Resend the same payment header with a different request body and compare the returned grade or job id and the payment transaction: identical id and tx means cached per payment, not a second paid result. Test nonce reuse by requiring a second settlement for a new body; only a second result with no new payment is a finding.
+- Before spending on x402 tests, run the payment-boundary matrix in the paywalled API reference: signed underpayment on both Permit2 and EIP-3009, cross-endpoint amount, payTo substitution, and zero-balance EIP-3009. Rejection reason codes such as `permit2_amount_mismatch`, `invalid_exact_evm_payload_authorization_value`, `No matching payment requirements`, and `insufficient_funds` are the server enforcing its boundary; record them as a negative, not a finding. A valid signature alone is never settlement evidence.
+- On an x402 desk with both a grade endpoint and a task/order endpoint, test the task boundary separately: its price differs (for example 1 vs 0.25), the same signed payment sent with a different body must return the same order, and cancel/dispute/refund actions are usually absent off-chain (404). An accepted task waiting for its dispute window or a hired task waiting for its delivery deadline is normal state, not a finding; record the order id, payment tx and due time instead of waiting it out.
+- For a user-code grading sandbox, probe the runtime bridge before calling it an escape: `js.eval('typeof process')`, `process.env`, `process.getBuiltinModule('fs')`, and `process.binding('fs')`. A permission-model refusal or an unavailable binding is hardened; a 502 after `child_process` is a per-request worker crash (self-DoS). Only a host file read, a network fetch, or a secret returned in the checks output is a finding.
 - When a web target's writes are signed chain transactions, run `chain-scope-guard`
   before any on-chain interaction, even if the read surface is a normal REST API.
 - Verify a custom PoC harness against a local mock server before pointing it at a live target, and assert BOTH verdict paths (defended and confirmed). A harness that only ever prints DEFENDED can hide a broken marker or comparison check. Make a differential probe refuse to send its first request without an explicit per-run scope token (for example `--scope-confirm IN_SCOPE`) supplied by the operator, so a pasted URL cannot silently become an out-of-scope probe. Gate every HIT on a denial baseline (401/403/404) plus a 200/206 variant with a different response-body hash: a bare `grep -q 200` has no baseline and reports normal responses as bypasses. Use `scripts/scope_gated_diff.py` for this.
@@ -155,7 +177,11 @@ Treat a third-party scanner's "responsible use" paragraph as advisory text, not 
    application drafting + credibility check: references/authenticated-test-plan.md
    §Provisioning gates. Enumerate the actual submission form too: a "report"
    page with no `<form>` usually embeds a third-party CRM widget; see
-   references/public-artifact-recon.md.
+   references/public-artifact-recon.md. When the scope is broad, turn the
+   published scope and reward matrix into a ranked surface table before probing:
+   category, payout ceiling, fixed vs negotiated, PoC tier required, and whether
+   the surface is reachable with the operator's accounts. Rank by expected value,
+   not novelty, and name the account or funding gate for each.
 2. **Map the intended security model from public docs before probing**: auth model
    (token types, issuers, scopes), OpenAPI contracts, agent-orientation files
    (/llms.txt, /AGENTS.md, llms-full.txt), onboarding/setup scripts, JS bundles.
@@ -184,6 +210,7 @@ Treat a third-party scanner's "responsible use" paragraph as advisory text, not 
 
 ## Tools
 
+- Broad web scope with an external ASM scanner: [references/asm-scan-triage.md](references/asm-scan-triage.md) — one store per program, the host:port-not-URL limit, the paid-impact shortlist filter, and per-condition verification prompts.
 - [scripts/mcp_client.py](scripts/mcp_client.py) — MCP JSON-RPC client
   (initialize / tools/list / tools/call / ping) over Streamable HTTP; takes an
   OAuth access token, endpoint via `NC_MCP_URL`.
@@ -198,5 +225,5 @@ Treat a third-party scanner's "responsible use" paragraph as advisory text, not 
   localization for browser-driven login and invite gates.
 - Paywalled/x402 payment APIs (pay-per-request grades/chat): the paid-test execution +
   payer-funding recipe is in the evm-bounty-source-audit skill, reference
-  "hardening-patches-and-paywalled-apis" — recon order, EIP-3009 signing, testnet-first
+  "hardening-patches-and-paywalled-apis" — recon order, payment-boundary matrix, EIP-3009 signing, sandbox bridge probes, testnet-first
   free tests, maintenance single-fire retry.

@@ -1,311 +1,11 @@
 {
-  "count": 121,
-  "files": 285,
+  "count": 163,
+  "files": 541,
   "skills": [
     {
       "name": "hunt-api-misconfig",
       "cat": "01-web-api-hunting",
-      "source": "installed"
-    },
-    {
-      "name": "hunt-business-logic",
-      "cat": "01-web-api-hunting",
-      "source": "installed"
-    },
-    {
-      "name": "hunt-cache-poison",
-      "cat": "01-web-api-hunting",
-      "source": "installed"
-    },
-    {
-      "name": "hunt-graphql",
-      "cat": "01-web-api-hunting",
-      "source": "installed"
-    },
-    {
-      "name": "hunt-jwt-crypto",
-      "cat": "01-web-api-hunting",
-      "source": "installed"
-    },
-    {
-      "name": "hunt-oauth",
-      "cat": "01-web-api-hunting",
-      "source": "installed"
-    },
-    {
-      "name": "hunt-sqli",
-      "cat": "01-web-api-hunting",
-      "source": "installed"
-    },
-    {
-      "name": "hunt-ssrf",
-      "cat": "01-web-api-hunting",
-      "source": "installed"
-    },
-    {
-      "name": "hunt-websocket",
-      "cat": "01-web-api-hunting",
-      "source": "installed"
-    },
-    {
-      "name": "hunt-xss",
-      "cat": "01-web-api-hunting",
-      "source": "installed"
-    },
-    {
-      "name": "web-api-bounty-hunt",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "chain-scope-guard",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "new-feature-bug-hunt",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "bugbounty-target-selection",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "bounty-target-verdicts",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "bounty-hunt-pipeline",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "bugbounty-fyi-monitor",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "bugbounty-payout-negotiation",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "writeup-intel-digest",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "x-profile-intel-vetting",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "opportunity-vetting",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "audit-competition-hunt",
-      "cat": "02-recon-targeting",
-      "source": "installed"
-    },
-    {
-      "name": "evm-defi-bounty-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "installed"
-    },
-    {
-      "name": "foundry-audit-harness",
-      "cat": "03-web3-smart-contract",
-      "source": "installed"
-    },
-    {
-      "name": "defi-bounty-predive",
-      "cat": "03-web3-smart-contract",
-      "source": "installed"
-    },
-    {
-      "name": "evm-bounty-source-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "installed"
-    },
-    {
-      "name": "web3-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "installed"
-    },
-    {
-      "name": "meme-coin-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "installed"
-    },
-    {
-      "name": "solana-bounty-onchain-poc",
-      "cat": "03-web3-smart-contract",
-      "source": "installed"
-    },
-    {
-      "name": "solana-vulnerability-scanner",
-      "cat": "03-web3-smart-contract",
-      "source": "installed"
-    },
-    {
-      "name": "vyper-solidity-bounty-hunt",
-      "cat": "03-web3-smart-contract",
-      "source": "installed"
-    },
-    {
-      "name": "security-audit",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "agent-mcp-codebase-audit",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "browser-extension-security-audit",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "android-app-security-review",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "electron-app-hardening",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "installer-static-triage",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "cspt-client-side-path-hunt",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "race-condition-web-api",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "web-api-authz-matrix",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "llm-fuzz-harness-eval",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "redteam-mindset",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "security-detection-research",
-      "cat": "04-security-auditing",
-      "source": "installed"
-    },
-    {
-      "name": "finding-validation-gate",
-      "cat": "05-validation-reporting",
-      "source": "installed"
-    },
-    {
-      "name": "triage-validation",
-      "cat": "05-validation-reporting",
-      "source": "installed"
-    },
-    {
-      "name": "browser-poc-verification",
-      "cat": "05-validation-reporting",
-      "source": "installed"
-    },
-    {
-      "name": "evidence-hygiene",
-      "cat": "05-validation-reporting",
-      "source": "installed"
-    },
-    {
-      "name": "report-writing",
-      "cat": "05-validation-reporting",
-      "source": "installed"
-    },
-    {
-      "name": "bugcrowd-reporting",
-      "cat": "05-validation-reporting",
-      "source": "installed"
-    },
-    {
-      "name": "shared-security-post-vetting",
-      "cat": "05-validation-reporting",
-      "source": "installed"
-    },
-    {
-      "name": "dogfood",
-      "cat": "06-supporting",
-      "source": "installed"
-    },
-    {
-      "name": "systematic-debugging",
-      "cat": "06-supporting",
-      "source": "installed"
-    },
-    {
-      "name": "rea-static-analysis",
-      "cat": "06-supporting",
-      "source": "installed"
-    },
-    {
-      "name": "hermes-mcp-mantis-login",
-      "cat": "06-supporting",
-      "source": "installed"
-    },
-    {
-      "name": "apk-redteam-pipeline",
-      "cat": "04-security-auditing",
-      "source": "cache"
-    },
-    {
-      "name": "bb-local-toolkit",
-      "cat": "04-security-auditing",
-      "source": "cache"
-    },
-    {
-      "name": "bb-methodology",
-      "cat": "02-recon-targeting",
-      "source": "cache"
-    },
-    {
-      "name": "bug-bounty",
-      "cat": "02-recon-targeting",
-      "source": "cache"
-    },
-    {
-      "name": "cloud-iam-deep",
-      "cat": "04-security-auditing",
-      "source": "cache"
-    },
-    {
-      "name": "enterprise-vpn-attack",
-      "cat": "04-security-auditing",
-      "source": "cache"
-    },
-    {
-      "name": "exploit-completion",
-      "cat": "04-security-auditing",
-      "source": "cache"
+      "source": "live"
     },
     {
       "name": "hunt-aspnet",
@@ -326,6 +26,16 @@
       "name": "hunt-brute-force",
       "cat": "01-web-api-hunting",
       "source": "cache"
+    },
+    {
+      "name": "hunt-business-logic",
+      "cat": "01-web-api-hunting",
+      "source": "live"
+    },
+    {
+      "name": "hunt-cache-poison",
+      "cat": "01-web-api-hunting",
+      "source": "live"
     },
     {
       "name": "hunt-captcha-bypass",
@@ -393,6 +103,11 @@
       "source": "cache"
     },
     {
+      "name": "hunt-graphql",
+      "cat": "01-web-api-hunting",
+      "source": "live"
+    },
+    {
       "name": "hunt-grpc",
       "cat": "01-web-api-hunting",
       "source": "cache"
@@ -416,6 +131,11 @@
       "name": "hunt-idor",
       "cat": "01-web-api-hunting",
       "source": "cache"
+    },
+    {
+      "name": "hunt-jwt-crypto",
+      "cat": "01-web-api-hunting",
+      "source": "live"
     },
     {
       "name": "hunt-k8s",
@@ -473,6 +193,11 @@
       "source": "cache"
     },
     {
+      "name": "hunt-oauth",
+      "cat": "01-web-api-hunting",
+      "source": "live"
+    },
+    {
       "name": "hunt-open-redirect",
       "cat": "01-web-api-hunting",
       "source": "cache"
@@ -528,6 +253,16 @@
       "source": "cache"
     },
     {
+      "name": "hunt-sqli",
+      "cat": "01-web-api-hunting",
+      "source": "live"
+    },
+    {
+      "name": "hunt-ssrf",
+      "cat": "01-web-api-hunting",
+      "source": "live"
+    },
+    {
       "name": "hunt-ssti",
       "cat": "01-web-api-hunting",
       "source": "cache"
@@ -543,24 +278,69 @@
       "source": "cache"
     },
     {
+      "name": "hunt-websocket",
+      "cat": "01-web-api-hunting",
+      "source": "live"
+    },
+    {
+      "name": "hunt-xss",
+      "cat": "01-web-api-hunting",
+      "source": "live"
+    },
+    {
       "name": "hunt-xxe",
       "cat": "01-web-api-hunting",
       "source": "cache"
     },
     {
-      "name": "ios-redteam-pipeline",
-      "cat": "04-security-auditing",
+      "name": "audit-competition-hunt",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
+      "name": "bb-methodology",
+      "cat": "02-recon-targeting",
       "source": "cache"
     },
     {
-      "name": "m365-entra-attack",
-      "cat": "04-security-auditing",
+      "name": "bounty-hunt-pipeline",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
+      "name": "bounty-target-verdicts",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
+      "name": "bug-bounty",
+      "cat": "02-recon-targeting",
       "source": "cache"
     },
     {
-      "name": "mid-engagement-ir-detection",
-      "cat": "04-security-auditing",
-      "source": "cache"
+      "name": "bugbounty-fyi-monitor",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
+      "name": "bugbounty-payout-negotiation",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
+      "name": "bugbounty-target-selection",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
+      "name": "chain-scope-guard",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
+      "name": "new-feature-bug-hunt",
+      "cat": "02-recon-targeting",
+      "source": "live"
     },
     {
       "name": "offensive-osint",
@@ -568,23 +348,13 @@
       "source": "cache"
     },
     {
-      "name": "okta-attack",
-      "cat": "04-security-auditing",
-      "source": "cache"
+      "name": "opportunity-vetting",
+      "cat": "02-recon-targeting",
+      "source": "live"
     },
     {
       "name": "osint-methodology",
       "cat": "02-recon-targeting",
-      "source": "cache"
-    },
-    {
-      "name": "recon-scope-triage",
-      "cat": "05-validation-reporting",
-      "source": "cache"
-    },
-    {
-      "name": "redteam-report-template",
-      "cat": "05-validation-reporting",
       "source": "cache"
     },
     {
@@ -598,14 +368,454 @@
       "source": "cache"
     },
     {
-      "name": "vmware-vcenter-attack",
-      "cat": "04-security-auditing",
-      "source": "cache"
+      "name": "web-api-bounty-hunt",
+      "cat": "02-recon-targeting",
+      "source": "live"
     },
     {
       "name": "web2-recon",
       "cat": "02-recon-targeting",
       "source": "cache"
+    },
+    {
+      "name": "writeup-intel-digest",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
+      "name": "x-profile-intel-vetting",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
+      "name": "defi-bounty-predive",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "evm-bounty-source-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "evm-defi-bounty-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "foundry-audit-harness",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "meme-coin-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "solana-bounty-onchain-poc",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "solana-vulnerability-scanner",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "vyper-solidity-bounty-hunt",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "web3-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "agent-mcp-codebase-audit",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "android-app-security-review",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "apk-redteam-pipeline",
+      "cat": "04-security-auditing",
+      "source": "cache"
+    },
+    {
+      "name": "bb-local-toolkit",
+      "cat": "04-security-auditing",
+      "source": "cache"
+    },
+    {
+      "name": "browser-extension-security-audit",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "cloud-iam-deep",
+      "cat": "04-security-auditing",
+      "source": "cache"
+    },
+    {
+      "name": "cspt-client-side-path-hunt",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "electron-app-hardening",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "enterprise-vpn-attack",
+      "cat": "04-security-auditing",
+      "source": "cache"
+    },
+    {
+      "name": "exploit-completion",
+      "cat": "04-security-auditing",
+      "source": "cache"
+    },
+    {
+      "name": "installer-static-triage",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "ios-redteam-pipeline",
+      "cat": "04-security-auditing",
+      "source": "cache"
+    },
+    {
+      "name": "llm-fuzz-harness-eval",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "m365-entra-attack",
+      "cat": "04-security-auditing",
+      "source": "cache"
+    },
+    {
+      "name": "mid-engagement-ir-detection",
+      "cat": "04-security-auditing",
+      "source": "cache"
+    },
+    {
+      "name": "okta-attack",
+      "cat": "04-security-auditing",
+      "source": "cache"
+    },
+    {
+      "name": "race-condition-web-api",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "redteam-mindset",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "security-audit",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "security-detection-research",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "vmware-vcenter-attack",
+      "cat": "04-security-auditing",
+      "source": "cache"
+    },
+    {
+      "name": "web-api-authz-matrix",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "browser-poc-verification",
+      "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
+      "name": "bugcrowd-reporting",
+      "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
+      "name": "evidence-hygiene",
+      "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
+      "name": "finding-validation-gate",
+      "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
+      "name": "recon-scope-triage",
+      "cat": "05-validation-reporting",
+      "source": "cache"
+    },
+    {
+      "name": "redteam-report-template",
+      "cat": "05-validation-reporting",
+      "source": "cache"
+    },
+    {
+      "name": "report-writing",
+      "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
+      "name": "shared-security-post-vetting",
+      "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
+      "name": "triage-validation",
+      "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
+      "name": "dogfood",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "hermes-mcp-mantis-login",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "rea-static-analysis",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "systematic-debugging",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "deserialization-hunt",
+      "cat": "01-web-api-hunting",
+      "source": "live"
+    },
+    {
+      "name": "dom-clobbering-hunt",
+      "cat": "01-web-api-hunting",
+      "source": "live"
+    },
+    {
+      "name": "hackenproof-scope-watch",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
+      "name": "scoped-technical-brief",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
+      "name": "auction-curve-live-verification",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "bug-bounty-harness-engineering",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "damn-vulnerable-defi-pocs",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "defi-attack-patterns",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "evm-proxy-liveness-gate",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "fluid-liquidity-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "hyperbridge-bounty-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "relay-protocol-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "smart-contract-vulnerabilities",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "onchain-tx-forensics",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "clementine-bridge-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "near-bounty-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "starknet-cairo-bounty-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "sui-deployed-package-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "go-reward-indexer-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "solana-dapp-scope-map",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "defi-audit-reports",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "defi-poc-search",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "wallet-sdk-security-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "consensus-divergence-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "native-code-vuln-reproduction",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "ros2-message-bug-hunt",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "msrc-oss-bounty-maf",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "op-devstack-interop-harness",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "windows-sandbox-hiding",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "skillspector-vetting",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "sherlock-report-packaging",
+      "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
+      "name": "llm-audit-benchmark",
+      "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
+      "name": "code-mode-mcp",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "stealth-web-scraping",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "chart-claim-verification",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "x-timeline-to-roadmap",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "solana-anchor-local-test-env",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "docker-agentic-offload",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "simular-box-offload",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "blocked-page-recovery",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "x-media-extract",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "research-kb-builder",
+      "cat": "06-supporting",
+      "source": "live"
     }
   ]
 }

@@ -138,20 +138,29 @@ on an OAuth protocol weakness, use this order:
    analysis and apply `web-api-authz-matrix` only after an accepted token reaches
    a concrete protected object.
 
-7. **Hunt referrer leakage**
+   Pitfall: verify the cookie jar of the exact browser instance your HTTP tool can
+   read before acting on an operator's "already logged in" report. A GUI-driven
+   browser and a CDP-controlled browser can be separate profiles, so a session in
+   one is invisible to the other. When the session cannot be read by the tool that
+   must send requests, stop and say so instead of repeating login instructions.
+
+   Cross-origin consent screens and challenge iframes: see
+   `references/provider-consent-and-browser-automation.md`.
+
+8. **Hunt referrer leakage**
    - After OAuth callback with tokens in URL fragment or query, check if any on-page resources (images, scripts, iframes) receive the full `Referer` header
    - Look specifically at language switchers, analytics calls, social share buttons triggered post-auth
 
-8. **Test mobile deep links**
+9. Test mobile deep links
    - For Android: craft malicious intent URIs that redirect the OAuth webview to attacker-controlled URLs
    - Check if deep link handlers validate the origin/host before loading
    - Test `push_notification_webview` patterns that accept arbitrary URLs
 
-9. **Test misconfigured client credentials**
+10. Test misconfigured client credentials
    - Check if `client_secret` appears in JS bundles or APK resources
    - Test if token endpoint accepts arbitrary `redirect_uri` values when combined with leaked `client_id`/`client_secret`
 
-10. **Verify and document**
+11. Verify and document
     - Confirm state is not validated → CSRF to account link
     - Confirm token lands on attacker domain → session theft
     - Confirm email verification skippable → auth bypass
@@ -446,9 +455,9 @@ A server-side prefix-match flaw on `redirect_uri` is **necessary but not suffici
 
 ## Related Skills & Chains
 
-- **`hunt-subdomain`** — The single highest-impact OAuth chain. Chain primitive: OAuth `redirect_uri` validator accepts any `*.target.com` subdomain + recon reveals `dev-staging.target.com` CNAMEs to a deprovisioned Heroku/S3/Azure app → claim the dangling subdomain → host an OAuth callback receiver there → craft `/oauth/authorize?redirect_uri=https://dev-staging.target.com/cb` → victim clicks → auth code lands on attacker-claimed subdomain → exchange for token → ATO. The redirect_uri whitelist passed because the subdomain is "legitimately" under target.com control.
-- **`hunt-ato`** — OAuth state-CSRF is the textbook ATO-via-account-linking primitive. Chain primitive: `state` parameter absent or not session-bound + victim is already logged into target.com + attacker initiates OAuth flow from their own account, captures `code` before exchange + crafts callback URL with attacker's code → forces victim to visit → victim's target.com session is now linked to attacker's Google/Facebook identity → attacker logs in via Google → owns victim's account.
-- **`hunt-llm-ai`** — Modern OAuth flows for AI agents (ChatGPT plugins, Claude MCP servers, agentic copilots) reuse OAuth 2.1 + PKCE. Chain primitive: agentic AI accepts `redirect_uri` from indirect prompt-injection in a document → model crafts OAuth authorize URL with attacker callback → user clicks "approve" thinking it's the agent's own flow → tokens exfiltrated via tool-use to attacker domain.
-- **`hunt-saml`** — When OAuth is layered atop a SAML IdP, the IdP-level XSW becomes the OAuth ATO path. Chain primitive: SAML SP that issues OAuth tokens after assertion-validation + XSW attack on the assertion alters `NameID` to admin user → SP issues OAuth token bearing admin identity → OAuth-scoped APIs grant admin access.
+- **Subdomain takeover chain, `hunt-subdomain` not installed** : The single highest-impact OAuth chain. For discovery use `web-api-bounty-hunt` and `bugbounty-target-selection`. Chain primitive: OAuth `redirect_uri` validator accepts any `*.target.com` subdomain + recon reveals `dev-staging.target.com` CNAMEs to a deprovisioned Heroku/S3/Azure app → claim the dangling subdomain → host an OAuth callback receiver there → craft `/oauth/authorize?redirect_uri=https://dev-staging.target.com/cb` → victim clicks → auth code lands on attacker-claimed subdomain → exchange for token → ATO. The redirect_uri whitelist passed because the subdomain is "legitimately" under target.com control.
+- **Account takeover, `hunt-ato` not installed** : OAuth state-CSRF is the textbook ATO-via-account-linking primitive. Use `triage-validation` for the severity gate. Chain primitive: `state` parameter absent or not session-bound + victim is already logged into target.com + attacker initiates OAuth flow from their own account, captures `code` before exchange + crafts callback URL with attacker's code → forces victim to visit → victim's target.com session is now linked to attacker's Google/Facebook identity → attacker logs in via Google → owns victim's account.
+- **AI agent OAuth, `hunt-llm-ai` not installed** : Modern OAuth flows for AI agents (ChatGPT plugins, Claude MCP servers, agentic copilots) reuse OAuth 2.1 + PKCE. Use `agent-mcp-codebase-audit` and `web-api-bounty-hunt`. Chain primitive: agentic AI accepts `redirect_uri` from indirect prompt-injection in a document → model crafts OAuth authorize URL with attacker callback → user clicks "approve" thinking it's the agent's own flow → tokens exfiltrated via tool-use to attacker domain.
+- **SAML XSW chain, `hunt-saml` not installed** : When OAuth is layered atop a SAML IdP, the IdP-level XSW becomes the OAuth ATO path. Use this skill's OAuth section plus `web-api-authz-matrix`. Chain primitive: SAML SP that issues OAuth tokens after assertion-validation + XSW attack on the assertion alters `NameID` to admin user → SP issues OAuth token bearing admin identity → OAuth-scoped APIs grant admin access.
 - **`security-arsenal`** — Pull the OAuth `redirect_uri` Bypass Table (host-confusion `legit.com@evil.com`, `legit.com.evil.com`, path-traversal, parameter pollution, encoded-slash `%2F`, fragment-injection `#legit.com`) and the open-redirect chain catalog when exact-match validation forces you to find an open-redirect on the whitelisted domain first.
 - **`triage-validation`** — Run the Pre-Severity Gate before claiming Critical on an OAuth "open redirect" that doesn't actually leak a token (only the `state` param, or the callback page doesn't include credentials in URL). State-only leakage is Low; token/code leakage with successful exchange demonstration is Critical. The exchange-the-code step is non-negotiable.

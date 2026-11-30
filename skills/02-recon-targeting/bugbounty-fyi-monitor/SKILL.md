@@ -28,7 +28,7 @@ metadata:
 
 ## Kenapa 30 menit (penting)
 `https://bugbounty.fyi/changes.rss` hanya memuat window ~100 kejadian terakhir. Pada jam sibuk itu < 1 jam (ukur: 100 item = 58 menit). Interval polling > 1 jam akan kehilangan event. Jangan naikkan ke harian.
-Kategori RSS yang pernah terlihat: `scope_added`, `scope_removed`, `program_launched` (judul "X: New public program."), `program_reactivated`, `program_paused`, `reward_cut`, `reward_tier_added`. Blok 🆕 di digest berasal dari scan harian `launched=30`, bukan dari RSS, meski event launch biasanya juga muncul di window RSS yang sama. Cara merekonsiliasi angka aggregator dengan feed ada di bawah.
+Kategori RSS yang pernah terlihat: `scope_added`, `scope_removed`, `program_launched` (judul "X: New public program."), `program_reactivated`, `program_paused`, `reward_raised`, `reward_cut`, `reward_tier_added`. Blok 🆕 di digest berasal dari scan harian `launched=30`, bukan dari RSS, meski event launch biasanya juga muncul di window RSS yang sama. Cara merekonsiliasi angka aggregator dengan feed ada di bawah.
 
 ## Verifikasi digest aggregator "last 24 hours"
 
@@ -37,7 +37,7 @@ Saat user menempel post aggregator yang merangkum perubahan 24 jam (program baru
 1. Ambil `created_at` dari mirror fxtwitter untuk post aggregator. Itu UTC dan merupakan ujung jendela 24 jam. Timestamp yang tampil di attached context atau di UI X bisa waktu pembaca (viewer-local), jadi jangan dipakai untuk menghitung jendela.
 2. Fetch `https://bugbounty.fyi/changes.rss`, parse dengan `xml.etree.ElementTree`, kumpulkan `title`, `link`, `pubDate`, `category` per item. Filter event yang `pubDate`-nya berada di dalam jendela. Event dengan `pubDate` setelah `created_at` post tidak boleh diklaim sebagai isi post itu, walau feed diambil belakangan.
 3. Kelompokkan menurut `category`. Jangan samakan angka aggregator dengan jumlah event feed: VDP baru sering tidak dihitung sebagai "program baru berbayar", dan jumlah `program_reactivated` di feed bisa jauh lebih banyak dari angka "back open" di post. Sebut ketidaksesuaiannya, jangan memilih salah satu secara diam-diam.
-4. Untuk klaim "added reward tiers", cek apakah program yang sama punya event `reward_cut` dalam jendela yang sama. Tier baru dan penghapusan max reward bisa masuk dalam waktu satu jam; angka lama di post lalu menyesatkan. Cek halaman `programs/<slug>` live sebelum mengutip angka reward.
+4. Untuk klaim "added reward tiers" atau "raised bounties", cek apakah program yang sama punya event `reward_cut` dalam jendela yang sama. Tier baru dan penghapusan max reward bisa masuk dalam waktu satu jam; angka lama di post lalu menyesatkan. Bedakan perubahan satu tier dari headline "up to $X": plafon tertinggi sering tidak berubah saat hanya satu tier menengah naik, jadi sebut tier yang berubah dan tier yang tetap. Event `reward_cut` yang terjadi setelah `created_at` post adalah kondisi halaman sekarang, bukan isi post; laporkan terpisah. Cek halaman `programs/<slug>` live sebelum mengutip angka reward. Kalau feed mencatat "tier added" lalu "max removed" dengan angka identik dalam beberapa jam, fetch ulang halaman platform dengan query cache-buster plus header `Cache-Control: no-cache`, lalu cross-check lewat `r.jina.ai/<URL>`; kalau keduanya masih menampilkan angka itu, sebut pasangan event sebagai artefak pencatatan aggregator atas edit tabel, bukan pemotongan bounty, dan pakai angka halaman platform sebagai kondisi sekarang. Untuk memutus apakah tier benar-benar baru, bandingkan dengan arsip halaman platform (resep: `opportunity-vetting/references/immunefi-program-page.md`).
 5. Untuk klaim "scope drop", cari event `scope_removed` dengan aset terbanyak di jendela. Beberapa listing bisa mencatat penghapusan repo yang sama pada jam berbeda, dan event setelah jam post bukan bagian dari ringkasan.
 6. Baca baris "At a glance" di halaman program untuk platform tujuannya. Frasa `Report on Cantina` menandakan audit contest dengan pool hadiah, bukan bounty per bug. Sampaikan sebagai pool, jangan sebagai "up to $X per temuan".
 7. Freshness listing bukan liveness. `Last change`, event `scope_added`, dan daftar target baru di bugbounty.fyi bisa muncul pada engagement yang sedang di-pause platformnya. Buka halaman platform tujuannya dulu: banner status dan tanggal pause di Bugcrowd, feed Activity berisi suspend/unsuspend di Intigriti. Program yang paused tetap di-skip walaupun aggregator menampilkan scope baru.
@@ -47,11 +47,13 @@ Keluaran: tabel per klaim aggregator berisi angka post, angka feed, dan sumber y
 ## Scraping situs
 - Filter URL: `?kind=bounty`, `sort=reward|launched|recent|scope|response`, `harbor=1`, `nokyc=1`, `oss=1`, `asset=...`, `on[0]=<platform>`, `q=<teks>`, `fresh=30`, `launched=30`.
 - **Pagination client-side**: tombol `Next »` (50 baris/halaman). Klik via JS, tunggu baris pertama berubah sebelum baca; jangan andalkan `?page=N` (return kosong).
+- **RSS memotong event jadi "... dan N lainnya".** Untuk daftar lengkap alamat yang masuk atau keluar scope, buka `https://bugbounty.fyi/changes?q=<nama program>`: tiap alamat muncul sebagai baris `Scope +` / `Scope −` sendiri pada timestamp yang sama, dan halaman ini ter-render server-side jadi `urllib` cukup. Event `scope_added` hampir selalu berpasangan dengan `scope_removed` di detik yang sama, pola tukar alamat implementasi di balik proxy, jadi laporkan perubahan net dan cek `eth_getCode` pada alamat yang keluar untuk membuktikan kontraknya masih ter-deploy dan hanya lepas dari scope. Angka "N target baru" diverifikasi ke field `addedAt` di halaman platform, bukan ke jumlah baris di sini. Resep halaman Immunefi: `opportunity-vetting/references/immunefi-program-page.md`.
 - **Tanpa API JSON** (performance entries cuma Cloudflare/GA), Livewire app — tapi halaman pertama ter-render server-side → urllib biasa bisa scrape. Baris di `<tr wire:key=...>`; regex per chunk: slug dari `href="https://bugbounty.fyi/programs/<slug>"`, platform dari `lg:table-cell`, scope dari `sm:table-cell text-fg-2`, reward dari `num font-semibold`, floor dari `num block text-xs text-muted`. Buang komentar `<!--[...]-->` dulu.
 - **Deteksi program baru tanpa browser**: filter `launched=30&sort=launched`, halaman 1 = 50 terbaru; per platform web3 biasanya < 10 program/30 hari → 1 halaman cukup.
 - Struktur baris tabel: cells = `[icon, nama, domain, flags...]`, lalu `[platform, scope, response, "reward | from $floor"]`.
 - Halaman program: **server-rendered juga** → `urllib` cukup untuk `https://bugbounty.fyi/programs/<slug>` (hanya halaman daftar yang butuh browser); ambil teksnya lalu regex `Top reward`, `Top severity paid`, `Assets in scope`, `Last change`, `At a glance`, dan seksi `Scope`.
   Field `Top severity paid` adalah label severitas tertinggi dengan reward terdaftar, bukan bukti ada payout. Klaim payout dari berita, misalnya fase privat, tetap klaim terpisah dan jangan disamakan dengan riwayat pembayaran platform.
+  Baca juga `Fee per report` (biaya tetap per laporan) dan `Earlier reward tables (1)` yang memuat nilai tier lama beserta rentang tanggalnya saat memverifikasi klaim kenaikan. Kalau seksi itu tidak ada di halaman, jangan simpulkan tidak ada riwayat reward; ambil snapshot lama halaman platform lewat Wayback CDX API. Hitungan aset bisa bertentangan dalam satu halaman, misalnya header `Assets in scope 218` versus seksi `Total Assets in Scope 222` dengan rincian `Smart contracts 216`. Kutip keduanya dengan label sumber, jangan dirata-rata.
 - **Slug program bisa menyimpan dua program berbeda untuk satu proyek.** `beanstalk-sherlock` di bugbounty.fyi adalah program Sherlock baru dengan top $50.000 dan 22 aset, sedangkan program Immunefi Beanstalk punya maximum $1,1 juta. Jangan pernah menggabungkan angkanya. Cek field `Report on` di halaman program untuk tahu platform mana yang jadi sumber reward, lalu verifikasi ke halaman platform itu.
 - **Tab scope Sherlock tidak ikut ter-render di teks biasa.** `web_extract` pada `?tab=scope` hanya mengembalikan judul "Contracts in scope" tanpa baris. Fetch HTML mentah dengan `urllib` dan regex pola Next.js `\\"network\\":\\"([A-Z]+)\\",\\"address\\":\\"(0x...)\\",\\"displayName\\":\\"(...)\\"` untuk mendapatkan pasangan chain, alamat, dan nama kontrak. Verifikasi bytecode dengan `eth_getCode` di RPC chain yang bersangkutan: alamat yang sama bisa kosong di Ethereum tetapi hidup di Arbitrum.
 - **Ambil daftar alamat in-scope langsung dari HTML mentah** kalau tabel scope di-render client-side dan teksnya cuma `...`: regex `0x[a-fA-F0-9]{40}` dari halaman `programs/<slug>` yang di-fetch dengan `m.fetch`, lalu dedupe huruf besar/kecil. Tiap alamat biasanya berdekatan dengan tautan explorer, jadi ini cukup untuk dapat 15/15 alamat tanpa browser. Cross-check dengan Sourcify (chainId benar) sebelum memakai salah satunya untuk klaim.
@@ -64,6 +66,31 @@ Keluaran: tabel per klaim aggregator berisi angka post, angka feed, dan sumber y
   Hasilnya baris dict `{slug, name, platform, scope, reward, floor}` siap diurutkan/di-filter
   dengan Python — jauh lebih cepat dan tahan perubahan markup daripada menulis regex SSR sendiri.
   Ini cara menjalankan survei "apa yang launch 30 hari terakhir di semua platform" sekali jalan.
+- **Bangun pool kandidat dari halaman per platform.** `parse_ssr_rows` menerima URL apa pun, bukan
+  hanya `m.SCAN_URL`: `https://bugbounty.fyi/programs?kind=bounty&on%5B0%5D=<platform>&sort=reward`
+  mengembalikan 50 baris teratas platform itu. Dedupe dengan dict ber-key `slug`, lalu filter reward
+  di Python (mis. `100_000 <= v <= 1_500_000`). Delapan platform menghasilkan ~300 program unik,
+  cukup untuk shortlist tanpa membuka browser atau pagination.
+- **Slug platform tujuan sering berbeda dari slug bugbounty.fyi.** Jangan menebak URL platform dari
+  slug bb.fyi: pola seperti `<project>-for-eth` bisa menjadi `staderforeth` dan `meth-protocol`
+  menjadi `mETH`. Fetch halaman `programs/<slug>` lalu regex tautan platform aslinya
+  (`https://immunefi.com/bug-bounty/<slug>/...`); tebakan menghasilkan 404 dan membuang satu fetch
+  per program. Setelah dapat URL-nya, baru baca tabel reward, KYC, dan known issues di sana.
+- **`Last change` di halaman program adalah perubahan scope, bukan tanggal audit.** Untuk kriteria
+  "audit terakhir lama", baca `Last Updated` di halaman platform dan daftar audit di docs proyek
+  (PDF audit biasanya memuat periode engagement di halaman pertama). Jangan menyimpulkan umur audit
+  dari `Last change`, dan jangan menyamakan umur listing dengan umur kode.
+- **Cross-check prior work sebelum shortlist, bukan setelahnya.** Untuk tiap kandidat hasil scan:
+  (1) grep seluruh register `bounty-target-verdicts` untuk nama dan aliasnya, bukan hanya heading;
+  (2) `ls E:/audit/<slug>/` dan baca `engagement-status.md` atau `VERDICT-*.md` bila ada;
+  (3) tulis status sebenarnya (parked / GO terbatas / recon) ke dalam shortlist itu sendiri, lalu buang
+  permukaan yang sudah negatif. Listing baru di bugbounty.fyi bisa saja sudah punya engagement
+  lengkap yang diparkir pada sesi sebelumnya; mengusulkannya kembali membuang pilihan user dan
+  membuat scan tidak dipercaya. Lakukan ini SEBELUM mengusulkan target, bukan setelah diingatkan.
+- **Inventaris delta otomatis:** `scripts/delta_scan.py` mengubah watchlist menjadi JSONL berisi repo,
+  alamat in-scope, slot implementasi EIP-1967, tanggal verifikasi implementasi, dan tautan audit.
+  Jalankan sebagai pass pertama sebelum gate manual; `verified_at` bukan tanggal deploy dan sampel
+  default 6 alamat serta 4 repo bisa melewatkan implementasi yang lebih baru.
 - Badge `New` / filter `launched=30` = umur **LISTING**, bukan umur kode — verifikasi umur kode dulu (lihat skill `new-feature-bug-hunt`) sebelum menghabiskan waktu pada target yang sudah diaudit.
 - Situs sering 502 (bad gateway) dan navigate timeout flaky: retry 1-2x setelah 3-5 detik; treat "Bad gateway" sebagai kegagalan.
 - KYC terdeteksi dari frasa "KYC to get paid" / "Proof of identity needed" (kalau tidak muncul = tidak disebut, bukan berarti bebas KYC).
@@ -71,4 +98,4 @@ Keluaran: tabel per klaim aggregator berisi angka post, angka feed, dan sumber y
 ## Konteks user
 - Fokus: EVM + Solana smart contract, hanya impact loss-of-funds yang dibayar, workflow PoC + KYC ditangani sendiri.
 - Deliverable tersimpan juga di Desktop user: `bugbounty-legit-list.md`, `bugbounty-shortlist-evm-solana.md/.csv`, `bugbounty-queue-....csv`, `bugbounty-target-kamino-recon.md`.
-- Saat menilai legitimasi program: bedakan **deposit refundable** (Sherlock: USDC 250, kembali jika valid) dari **fee tetap** (Metric/Immunefi: USDC 50 per report, tidak kembali). Fee = red flag; deposit refundable = anti-spam biasa.
+- Saat menilai legitimasi program: bedakan **deposit refundable** (Sherlock: USDC 250, kembali jika valid) dari **fee tetap** (Immunefi mencatat fee per report di halaman program, bisa USDC 25 atau 50, tidak kembali). Fee = red flag; deposit refundable = anti-spam biasa.

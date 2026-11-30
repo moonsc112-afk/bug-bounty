@@ -1,6 +1,6 @@
 ---
 name: hunt-api-misconfig
-description: "Hunt API security misconfiguration — mass assignment, prototype pollution, HTTP verb tampering. Mass assignment: send {is_admin:true, role:admin, verified:true} on profile/account/reset endpoints — server blindly applies. JWT signature/crypto forging (alg:none, key confusion, kid/jku) is owned by hunt-jwt-crypto; this skill covers only non-crypto JWT handling. Prototype pollution: __proto__ injection in JSON merge / Object.assign / lodash _.merge → polluted prototype reaches sink (RCE in Node, XSS in browser). HTTP verb: GET-bypass-CSRF, X-HTTP-Method-Override, TRACE enabled. Detection: API responses with extra fields, JWTs in headers (decode at jwt.io). CORS misconfiguration (reflect-any-origin, null origin, subdomain-regex bypass, postMessage) is owned by hunt-cors. Use when hunting API misconfigs, mass-assignment, prototype pollution (JWT crypto → hunt-jwt-crypto)."
+description: "Hunt API security misconfiguration — mass assignment, prototype pollution, HTTP verb tampering. Mass assignment: send {is_admin:true, role:admin, verified:true} on profile/account/reset endpoints — server blindly applies. JWT signature/crypto forging (alg:none, key confusion, kid/jku) is owned by hunt-jwt-crypto; this skill covers only non-crypto JWT handling. Prototype pollution: __proto__ injection in JSON merge / Object.assign / lodash _.merge → polluted prototype reaches sink (RCE in Node, XSS in browser). HTTP verb: GET-bypass-CSRF, X-HTTP-Method-Override, TRACE enabled. Detection: API responses with extra fields, JWTs in headers (decode at jwt.io). CORS misconfiguration (reflect-any-origin, null origin, subdomain-regex bypass, postMessage) is handled in this skill; no dedicated hunt-cors is installed. Use when hunting API misconfigs, mass-assignment, prototype pollution (JWT crypto → hunt-jwt-crypto)."
 sources: hackerone_public, owasp_api_top10_2023, public_research
 report_count: 0
 ---
@@ -9,9 +9,10 @@ report_count: 0
 
 ### Mass Assignment
 ```javascript
-User.update(req.body)  // body has {"role": "admin"} → privilege escalation
+User.update(req.body)  // body has {"role": "admin"} privilege escalation
 ```
 
+When probing mass assignment on an object you own, send harmless marker fields whose values match the current state, then GET the object back and compare the markers. WHY: a 200 only proves the request was accepted, and changing a real field just to see the write creates a side effect you must restore.
 ### JWT None Algorithm
 ```python
 header = {"alg": "none", "typ": "JWT"}
@@ -202,7 +203,7 @@ Authorisation decorators applied to top-level entity sets; the engine joins alon
 
 NSwag is the Swagger/OpenAPI toolchain for ASP.NET Core. Default routes (`/swagger`, `/swagger/v1/swagger.json`, `/swagger/index.html`) ship enabled in many .NET 6/7/8 projects and developers leave them on in production. The exposed spec discloses every endpoint, HTTP methods, parameter names + types + formats + max-lengths, models, validation rules — a complete attack-map in JSON.
 
-### Default discovery paths (cross-references `web2-recon`)
+### Default discovery paths (recon workflow: `web-api-bounty-hunt`; `web2-recon` is not installed)
 
 ```
 # NSwag / Swashbuckle (ASP.NET Core)
@@ -260,9 +261,9 @@ Tools: `kiterunner` natively eats OpenAPI; `sj` (Swagger Jacker), `apidetector`,
 
 ## Related Skills & Chains
 
-- **`hunt-ato`** — Mass assignment on signup/profile is the fastest path to admin. Chain primitive: API mass assignment + `hunt-ato` → `role=admin` set on signup → ATO via privileged role on first login.
-- **`hunt-auth-bypass`** — JWT flaws collapse the entire auth layer. Chain primitive: JWT `alg=none` + `hunt-auth-bypass` → impersonate any user by setting `sub` to victim ID, no signature required.
-- **`hunt-rce`** — Prototype pollution gadgets in Node.js dependencies (lodash, mongoose, jQuery) reach `child_process.spawn`. Chain primitive: Prototype pollution (`__proto__.shell=true`) + `hunt-rce` (Node.js gadget chain) → RCE on the API node.
-- **`hunt-subdomain`** — CORS regex with wildcard subdomain trusts a takeoverable host. Chain primitive: CORS allowlist `*.target.com` + subdomain takeover → attacker-controlled origin reads credentialed API responses.
-- **`security-arsenal`** — Load the JWT Attack Payloads section (alg=none, kid path traversal, JWK injection, embedded JWK) and the Mass-Assignment Field Wordlist (`is_admin`, `role`, `verified`, `permissions`, `org_id`, `tenant_id`).
+- **Account takeover, `hunt-ato` not installed** : Mass assignment on signup/profile is the fastest path to admin. Chain primitive: API mass assignment + `hunt-oauth` and `triage-validation` → `role=admin` set on signup → ATO via privileged role on first login.
+- **Auth bypass, `hunt-auth-bypass` not installed** : JWT flaws collapse the entire auth layer. Chain primitive: JWT `alg=none` + `hunt-jwt-crypto` and `web-api-authz-matrix` → impersonate any user by setting `sub` to victim ID, no signature required.
+- **RCE chain, `hunt-rce` not installed** : Prototype pollution gadgets in Node.js dependencies (lodash, mongoose, jQuery) reach `child_process.spawn`. The Node.js gadget chain is described here, not in a separate installed skill; use `triage-validation` for the severity gate.
+- **Subdomain takeover, `hunt-subdomain` not installed** : CORS regex with wildcard subdomain trusts a takeoverable host. For discovery use `web-api-bounty-hunt`; the CORS section is in this skill. Chain primitive: CORS allowlist `*.target.com` + subdomain takeover → attacker-controlled origin reads credentialed API responses.
+- **Payload bank, `security-arsenal` not installed** : the JWT Attack Payloads section (alg=none, kid path traversal, JWK injection, embedded JWK) and the Mass-Assignment Field Wordlist (`is_admin`, `role`, `verified`, `permissions`, `org_id`, `tenant_id`) are in this skill. Also use `triage-validation` and `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
 - **`triage-validation`** — Apply the Server-Policy-vs-State gate: a permissive CORS header alone is informational; demonstrate actual cross-origin credentialed read of sensitive data before reporting.

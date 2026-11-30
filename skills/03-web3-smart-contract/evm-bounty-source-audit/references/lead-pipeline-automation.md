@@ -116,3 +116,32 @@ Heavy builds (multiple Anchor programs, SBF compilation, large dependency
 installs) are expensive on the capped WSL instance. Recommend Simular Box or
 Kaggle for the build step before running it locally, and keep the local machine
 for verification and reporting.
+
+## 10. Readiness watchers for parked leads
+
+When a lead is parked only because a live precondition is absent, install a
+script-only watcher instead of polling by hand. Configure the scheduler in
+`no_agent` mode so stdout is delivered verbatim and empty stdout sends nothing.
+
+- Run the script once manually before scheduling it. A watcher that fails on
+  its first tick is an untested watcher, not a monitor.
+- Re-read the chain head on every tick and probe `head - k` with a small k,
+  not a fixed historical block. Keyless public endpoints expire old blocks,
+  so a fixed pin eventually stops being servable without any local change.
+- Batch on-chain scans by the provider's per-minute budget, sleep between
+  batches, and retry on stderr: HTTP 429 and connection resets are
+  infrastructure, not a negative protocol result. A substring such as `429`
+  inside numeric stdout is not a rate limit.
+- Use a lock file so overlapping ticks cannot double-run a scan or a PoC.
+- Deduplicate addresses from repeated array slots before applying any
+  multi-party threshold, then append one JSON line per tick to a durable log.
+- Keep stdout empty while the precondition is false. On a hit, print one short
+  alert, write a flag file, and optionally invoke the already-prepared PoC with
+  absolute binary paths; log the PoC output separately and record its status in
+  the flag file.
+- A watcher that auto-runs a PoC changes chain state only on the fork. Keep all
+  wallet-signature and submission steps with the operator.
+
+Why: a parked row with a named unblocking condition but no automatic recheck is
+effectively closed, while a naive watcher either false-fires on repeated slots
+or dies at setup on an expired block and reports nothing.

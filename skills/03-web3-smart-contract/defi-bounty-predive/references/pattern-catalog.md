@@ -19,6 +19,12 @@ Variants worth testing:
   everything. Diff the two branches field by field.
 - **Wrong order**: a share price is computed before assets are added, then
   assets are updated; the new depositor gets the old rate.
+- **Late-depositor performance fee**: `profit = (PPS - HWM) * totalSupply` is
+  charged at skim, so a deposit made after a gain and before the skim enters
+  `totalSupply` at the new PPS and pays a fee on profit it never earned. Loss
+  is roughly `D * feeBps * (PPS - HWM) / (PPS * 10000)`. Check that deposit
+  and mint do not move the HWM, then test deposit followed by skim. If only a
+  manager can call the skim, this is manager-triggered, not permissionless.
 
 Probe:
 
@@ -39,6 +45,13 @@ missing write into an invariant: `sum(balances) == accounting_total`.
 
 Probe: enumerate every `external`/`public` mutator and record its modifiers;
 the outlier in an otherwise uniform family is the lead.
+
+- **Revocation without clearing pending authority**: removing a secondary
+  manager or role clears the role set but leaves an armed timelocked proposal
+  (`proposedManager`, effective time, proposed hooks root, pending fee config).
+  If execution is permissionless, the removed role can take over after the
+  timelock. Check every removal path for proposal cleanup, and confirm a freeze
+  or pause guard is read by every takeover path, not only the governance one.
 
 ## 3. Incomplete code path
 

@@ -61,6 +61,8 @@ Transaksi database atomik dengan `SELECT ... FOR UPDATE`, atau distributed lock 
 - P2 kadang dianggap High, bukan Critical. Jangan ikut klaim rating tanpa konteks program.
 - Angka di judul writeup sering bertentangan dengan isi atau komentar pembaca. Jangan adopsi nominal maupun rating sebagai fakta tanpa sumber utama.
 - Kalau burst tidak pernah menang, cek dulu apakah ada lock, queue, atau rate limit yang memang aktif.
+- Untuk burst dari skrip, buat tiap client/thread lebih dulu lalu lepas bersamaan lewat `threading.Barrier(n)`. WHY: proses pembukaan koneksi menyebarkan waktu kirim, sehingga jumlah respons sukses terhitung lebih rendah dari race yang sebenarnya.
+- Pakai kode atau state key baru untuk tiap percobaan. WHY: resource sekali pakai yang terpakai di percobaan pertama membuat replay berikutnya terlihat seperti tidak ada race, padahal state sudah habis.
 
 ## Referensi
 

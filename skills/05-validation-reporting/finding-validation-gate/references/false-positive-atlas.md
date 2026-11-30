@@ -44,6 +44,43 @@ A single timing sample is not evidence. One engagement saw 1527 ms against a
 700 ms control on a login endpoint; 80 interleaved runs collapsed every group
 into 685 to 716 ms. Use interleaved samples and report the distribution.
 
+## Solidity static-reviewer false positives
+
+Read-only reviewers hand over candidate findings, not results. Kill these shapes
+before any PoC work.
+
+- **Guard-precondition miss.** A candidate claims a step can be done before a
+binding or finalization, but the setter itself calls a helper that requires that
+binding. Trace the whole guard chain from the setter, not only the visible
+condition in the caller. WHY: the enforcing check often lives one helper deep, so
+a one-line reading manufactures an ordering bug that cannot be expressed.
+- **Early-return miss.** A candidate claims a gate always consults cached or
+unavailable values, but the gate returns as soon as a raw balance or direct
+source already covers the requirement. Walk every early return before calling a
+gate unconditional. WHY: the conservative fallback path is never reached when
+the first branch succeeds, so the claimed block cannot occur.
+- **Intended behaviour codified in tests.** Before labelling a design choice a
+bug, grep the repo's test suite for the behaviour name and read assertions that
+mention it. WHY: a test that explicitly asserts the one-sided result is an
+intended-behaviour ruling, and Q5 kills the finding.
+- **"Permanent lock" without an exit control.** Add a control that restores the
+precondition and assert the path reopens. If it reopens, report a temporary
+outage and drop the permanent-lock severity. WHY: funds-loss tiers require
+permanence, and a reviewer will rerun your own control.
+- **Gas-stipend DoS without a real cap.** Sweep the view with `{gas: N}`, decode
+the revert selector from try/catch, then grep the caller chain for `{gas:}`.
+WHY: an underfunding guard only fires when some caller caps gas; if every
+production caller forwards all gas, the candidate is a verified-negative.
+- **Upgrade-only role gaps.** When the old implementation is unavailable,
+simulate the legacy role set on a fresh proxy with `renounceRole` and label the
+PoC as simulated state. WHY: it proves the migration consequence without claiming
+a binary upgrade you never ran.
+- **Pre-require state write.** A state update before a failing `require` is
+  rolled back with the transaction. Do not report it as an unauthorized write
+  unless an external call, token transfer, or off-chain-consumed event survives
+  the revert. WHY: the revert is the guard, and only effects that cross the
+  transaction boundary matter.
+
 ## Retraction template
 
 ```markdown

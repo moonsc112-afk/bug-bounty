@@ -28,6 +28,17 @@ Use these checks when a lead survives manifest triage. Each recipe ends with wha
 - `addJavascriptInterface` persists across navigations of that WebView. Check whether the bridged WebView can navigate at all (WebViewClient, window.location callers, URL parameters in the local HTML) and whether generation or host guards exist on every annotated bridge method.
 - A bridge on a pinned local asset with no navigation path and narrow forwarding methods is not exposure.
 
+## WebView bridge review from source (Kotlin/Java)
+
+Use this when the target ships source rather than only an APK. The boundary rules are the same, source only shortens the evidence chain.
+
+- Read the domain allowlist helper BEFORE the WebViewClient. `url.contains(host)` on a full URL is not host equality: a link whose path or query contains the trusted host stays in the WebView and inherits every bridge attached to it. Trace the helper into `shouldOverrideUrlLoading`; a branch that returns false for a non-account "known" domain means WebView navigates there itself. WHY: the bridge follows the WebView origin, so a substring test turns any crafted URL into a bridged origin.
+- Date the bridge attachment separately from navigation. `addJavascriptInterface` at WebView creation with no removal per page exposes the object to every later origin. Enumerate every `@JavascriptInterface` method and record which ones produce an observable native effect (payment sheet, permission flow, UI state). Methods that only log are not impact. WHY: bridge presence alone is an observation; a callable method with a native effect is the finding.
+- Check callback IDs before calling a bridge spoofable: `UUID.randomUUID()` per request defeats guessing. Record that path as REFUTED. WHY: a random transaction ID closes the obvious callback-injection theory without a device.
+- Treat user-supplied text interpolated into `evaluateJavascript` as self-XSS when the speaker and victim are the same principal. Record it as hardening, not a payable finding. WHY: same-principal impact does not cross a trust boundary.
+- A WebView-only wrapper has no deep-link surface unless the manifest declares a scheme or host intent filter. MAIN/LAUNCHER alone is not a deep link. WHY: the absence of a filter is a refutation, not a gap to assume around.
+- Without a device, keep the source-level boundary violation as CONFIRMED and the runtime effect as UNRESOLVED. Write the harness or ADB probe that shows an external origin invoking a bridge method and changing native state; never present the static trace as a validated exploit. WHY: the program pays for demonstrated impact, and an untested PoC presented as evidence destroys credibility.
+
 ## Efficient tooling
 
 - `search_files` with `path: E:\audit\<t>\apktool` and `file_glob: '*.smali'` beats `grep -r` on large decompilations.
@@ -36,7 +47,7 @@ Use these checks when a lead survives manifest triage. Each recipe ends with wha
 ## OAuth callbacks and ActivityResult reachability
 
 - A callback activity that puts a URI in `setResult` only delivers it to the activity that launched it. Trace the launcher contract and every launch call site before claiming an externally supplied callback URI reaches a second activity's `onActivityResult`; an external explicit intent returns the result to the external app, not to the app's own consumer.
-- Read the callback validator's expected-parameter list: presence checks accept arbitrary values. If a consumer feeds a callback query parameter such as `destination_url` straight into `WebView.loadUrl`, keep it in UNRESOLVED until the launcher path is proven reachable.
+- Read the callback validator's expected-parameter list: presence checks accept arbitrary values. If a consumer feeds a callback query parameter such as `destination_url` straight into `WebView.loadUrl`, trace the launcher path before ranking it: (a) for a `singleTask` callback activity, an `onNewIntent` that calls `setResult` only under `getPackageName().equals(getCallingPackage())` blocks third-party injection, because `getCallingPackage()` reports the attacker's package and an `ActivityResult` cannot be forged; (b) the external-VIEW branch of `onCreate` normally forwards to `getLaunchIntentForPackage(getPackageName())` (the main activity), not to the consumer waiting for a result. When both gates hold, record the sink as REFUTED despite the missing URL validation.
 - Look for one-time state consumption (removing a pending state from a map) as the CSRF control before calling a connector callback state-less.
 
 ## Approval receivers and PendingIntents

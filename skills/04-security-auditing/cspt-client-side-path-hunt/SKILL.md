@@ -69,6 +69,32 @@ Only after step 2 shows a real source-to-sink link, inventory state-changing PUT
 
 Keep the crafted URL, both differential request lists, the generated state-changing request with path, method, body and relevant headers, the before and after object state with the marker, and the fact that the victim only opened a link. State severity as a claim until the program rates it. The reference writeup's author himself estimated only medium severity.
 
+## Cache-deception escalation
+
+A CSPT on its own is path control. Impact appears when the traversed request
+reaches an endpoint that returns sensitive data and is cacheable under a
+static-looking path.
+
+1. Inventory sensitive siblings: responses carrying a session token, API key or
+   PII that need a header the browser sends automatically (a cookie, or a header
+   the app's own fetch injects).
+2. Test cacheability by appending a static extension. Compare `GET /v1/token`
+   with `GET /v1/token.css`. Same body plus cache headers flipping to
+   `public, max-age=...` and `X-Cache` moving from `Miss` to `Hit` is cache
+   deception.
+3. Chain it: `?id=../../../v1/token.css`. The victim opens the link, the browser
+   attaches the auth header to the traversed request, the CDN stores the
+   response, and the attacker fetches the cache URL with no auth.
+4. Prove with two accounts and a marker inside the victim's response. Attacker
+   fetches the cache URL without cookies and reads the marker, then stop.
+
+The header condition is the part most reports miss. Cache deception alone is
+unexploitable when the endpoint needs a custom header a top-level navigation
+cannot send; CSPT is what makes the browser's own request carry it. Confirm the
+header is attached from the recorder capture in step 2, not by assumption. Rate
+it account takeover only when the cached body holds a session token or
+reusable secret; otherwise it is exposure of one victim's data.
+
 ## Pitfalls
 
 - A static match is a lead, not a finding. Confirm with the recorder differential before spending account-phase probes.

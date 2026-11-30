@@ -8,7 +8,13 @@ sources: public_research, community
 
 > **Spoke of `evm-bounty-source-audit`.** Load that file for procedure, tooling, PATH rules and delivery. This file is the cold-start list of DeFi bug classes and grep patterns, and its TVL kill signals are advisory: `bounty-target-verdicts` and the live program page supersede them.
 
-10 bug classes. Pre-dive kill signals. Foundry PoC template. Real paid examples.
+10 core bug classes plus 10 supplemental classes. Pre-dive kill signals. Foundry PoC template. Real paid examples.
+
+For a testable invariant, grep and false-positive note per class, see `references/invariant-checklist.md`.
+
+## When to Use
+
+Load when starting a cold review of a Solidity or Rust DeFi contract, when choosing which bug class to test first, or when you need the grep patterns, the invariant checklist and a Foundry PoC template. This is the checklist spoke; load `evm-bounty-source-audit` for the engagement procedure, scope gate and delivery.
 
 ---
 
@@ -39,6 +45,13 @@ sources: public_research, community
 > "Read ALL sibling functions. If `vote()` has a modifier, check `poke()`, `reset()`, `harvest()`. The missing modifier on the sibling IS the bug."
 
 This single rule explains 19% of all Critical findings.
+
+One level deeper: the sibling can carry the same modifier and still enforce less,
+because it does not receive the **parameter** needed to enforce the invariant. Two
+verifiers for the same proof, one with a length argument and one without, accept
+different inputs. See
+`references/state-handoff-and-asymmetric-checks.md` for that class and for
+dead-writer state across upgrades.
 
 ---
 
@@ -84,6 +97,20 @@ function deposit(uint256 amount) external {
     totalAssets += amount;   // assets added AFTER shares calculated → wrong rate
 }
 ```
+
+**Variant 4: Cash moved to a reserve outside the health perimeter**
+```solidity
+function lockBond(...) {
+    hub.cashTransfer(owner, reserve, amount);  // reserve is a separate cross account
+}
+function health(user) {
+    for (market in user.enteredMarkets) { ... }  // reserve has no entered market
+}
+function liquidate(vio) {
+    require(0 <= healthRatio);  // negative equity reverts, bad debt remains
+}
+```
+The reserve is invisible to the margin check and unreachable by liquidation, so a bonded account can default while the bond stays claimable. Check every off-account bond, escrow or insurance fund is included in the same health and liquidation loop, and check whether release pays an arbitrary `receiver` rather than the owner. Grep for `cashTransfer`, `enteredMarkets`, `healthRatio`, `reserve`, `escrow` and `bond`.
 
 ### Grep Patterns
 ```bash
@@ -273,6 +300,8 @@ require(block.timestamp - updatedAt <= MAX_PRICE_AGE, "Stale price");
 require(price > 0, "Invalid price");
 ```
 
+**Check where the check lives before calling it missing.** A feed with no `updatedAt` guard is only a finding if no controller enforces staleness on the path that consumes the price. Read the lending controller (`borrowAllowed`, `isPriceStale`, `stalenessThreshold`): a per-market threshold on borrow protects new debt while withdraw, liquidate and forced-replenishment paths read the same price unchecked. Report the unprotected entry points and quote the thresholds, not "the oracle has no staleness check". Why: an oracle-only reading manufactures a finding the program already mitigated and hides the narrower one it did not.
+
 ### Bug B: Missing Confidence Interval (Pyth)
 ```solidity
 // VULNERABLE:
@@ -302,10 +331,18 @@ uint price = getUniswapSpotPrice(token);  // flash loan manipulatable
 // CORRECT: Chainlink primary, Uniswap TWAP as fallback, require close agreement
 ```
 
+### Bug E: Compromised Reporter Keys
+
+A median of N reporters is only as strong as the number of keys an attacker can control. With three reporters, two keys are enough to move the median in both directions: when both controlled prices are below the fixed one, the median is the higher of the two; when both are above, it is the lower. Check that key material is not in public artifacts, and test the exact number of compromised keys needed rather than trusting the word "median".
+
+When the leak is a hex dump, decode hex -> ASCII base64 -> 32-byte key, derive the address with `vm.addr`, and assert it matches the reporter set before using `vm.prank`. Two keys move a three-reporter median in both directions.
+
 ### Grep Patterns
 ```bash
 # Missing staleness check
 grep -rn "latestRoundData" contracts/ -A5 | grep -v "updatedAt\|timestamp"
+# Reporter key or price posting path
+grep -rn "postPrice\|getMedianPrice\|TRUSTED_SOURCE\|reporters" contracts/
 
 # Pyth price usage — confidence interval checked?
 grep -rn "getPriceUnsafe\|getPrice\b" contracts/ -A8 | grep -v "conf\|confidence"
@@ -326,11 +363,14 @@ grep -rn "secondsAgo\|TWAP\|cardinality" contracts/ -A5
 // 3. Exchange rate: 1 share = (1 + donation) assets
 // 4. Victim deposits → rounds down to 0 shares → free donation to attacker
 
-// CORRECT: virtual shares (OpenZeppelin v4.9+)
+// MITIGATION: virtual shares/assets. OZ 5.x always adds +1 to both
+// totalSupply and totalAssets in the conversion; _decimalsOffset() adds more.
 function _decimalsOffset() internal view virtual override returns (uint8) {
-    return 9;  // add 1e9 virtual shares + assets to prevent manipulation
+    return 9;  // extra virtual shares/assets; the built-in +1 already caps inflation profit
 }
 ```
+
+**Test both orderings before calling it a payable finding.** The dangerous sequence is donation first, victim second: attacker transfers `D` directly to the vault, victim deposits `A` and receives zero shares, then attacker deposits `D + A + 1` for one share and exits at the maximum duration. With OZ 5.x, `convertToAssets(1)` is `(totalAssets + 1) / (totalSupply + 1)`, so the attacker receives roughly half the vault, not all of it, and ends up losing more than the donation. Run both the share-first and victim-first variants and assert the attacker's net PnL. Zero victim shares alone is griefing; it is not a High or a paid loss-of-funds case unless the attacker actually recovers more than it spent.
 
 ### ERC4626 Transfer (moves shares but not stake/lock records)
 ```solidity
@@ -347,6 +387,16 @@ function transfer(address to, uint256 amount) external override {
 grep -rn "function transfer\|function transferFrom" contracts/ -A15
 grep -rn "function deposit\|function mint\|function withdraw\|function redeem" contracts/ -A10
 ```
+
+### Dead-share / supply-floor over-correction
+
+Protocols that defend against first-depositor inflation by minting sub-threshold profit to a dead address must round the dead-share mint **down**, not up. `mulDivUp` for 1 wei of profit mints a full share at the current PPS, diluting existing holders by as much as the reciprocal of the effective supply: at supply 1, the dead share takes 50%. Check the spec's claim that no shares are carved from depositors against the actual mint, and check the audit that introduced the floor: a regression in the remediation is still prior art for dedup. Grep for `DEAD_ADDRESS`, `MINIMUM_SUPPLY`, `mulDivUp`, and `dead shares`.
+
+### Implementation versus clone
+
+For immutable-proxy frameworks such as Yearn TokenizedStrategy, the in-scope asset may be the shared implementation, not a live strategy. Query `apiVersion()`, `FACTORY()`, and `asset()`; a logic contract often returns `asset() == address(1)` and has no `management()` or `name()`. The PoC should deploy a strategy that delegatecalls to the real implementation, and the report should name the affected clones as instances while selecting the implementation in the submission form.
+
+Yearn VaultV3 is the mirror case. The listed `Vault V3.1.0` address can be the factory's `vault_original()` implementation: `asset()` returns the implementation itself and `totalAssets`/`totalSupply` are zero, while `paused()` and `shutdown()` revert because the getters are `isPaused()` and `isShutdown()`. Confirm with `factory.vault_original()`, then enumerate live clones from the factory's `NewVault` logs; do not read the implementation's zero balances as a dead protocol. A new vault version does not imply new strategy code: read each queued strategy's `apiVersion()` and `FACTORY()` before attributing a finding to the new implementation, because a 3.1.0 vault can still hold 3.0.2 or 3.0.4 strategies.
 
 ---
 
@@ -446,6 +496,12 @@ grep -rn "nonce\|_nonces\|nonces\[" contracts/
 ## 10. PROXY / UPGRADE ISSUES
 
 ### Storage Collision
+
+For upgrade targets, also run the handoff sweep: any storage slot or account
+field that a legacy path still writes but the new implementation no longer reads
+is a lead (unbounded growth, accounting drift). Recipe and grep patterns:
+`references/state-handoff-and-asymmetric-checks.md`.
+
 ```solidity
 // Implementation and proxy share storage layout
 // Proxy slot 0: _owner
@@ -459,12 +515,22 @@ grep -rn "nonce\|_nonces\|nonces\[" contracts/
 // Attack: call initialize() on implementation contract → call upgradeTo() → replace logic
 ```
 
+**UUPS upgrade PoC:** the attacker implementation must implement `proxiableUUID()` returning the ERC1967 implementation slot. Inherit `UUPSUpgradeable` and override `_authorizeUpgrade` with an empty body; otherwise `upgradeToAndCall` reverts `ERC1967InvalidImplementation`. The call still has to come from the proxy owner, so route it through the timelock or admin path you control.
+
 ### delegatecall to User-Controlled Address
 ```solidity
 function execute(address target, bytes calldata data) external onlyOwner {
     target.delegatecall(data);  // target is validated, but what if owner is compromised?
 }
 ```
+
+### Initializer delegatecall and setup modules
+
+A factory or registry that checks only `initializer[:4] == Safe.setup.selector` still lets the caller choose `setup`'s `to` and `data`. `Safe.setup` delegatecalls `to` with `data` in the new wallet's context, so a malicious module can call `token.approve(attacker, max)` before the registry's post-setup owner and fallback checks run. The registry then funds the wallet and the attacker pulls the balance with `transferFrom`.
+
+PoC shape: deploy the malicious module BEFORE the attacker contract. A contract under construction has no code, and `ModuleManager.setupModules` requires `isContract(to)`, so `to = address(this)` inside the constructor reverts `GS002`. Create one wallet per beneficiary with `to=module` and `data=approveTokens(token, attacker)`, then pull each payout. When the success check asserts `vm.getNonce(player) == 1`, run the whole loop from the attacker constructor so the single `new` is the only player transaction.
+
+Grep: `initializer`, `setup`, `delegatecall`, `approve`, `isContract`, `fallback_handler`.
 
 ### Grep Patterns
 ```bash
@@ -477,6 +543,175 @@ grep -rn "delegatecall\b" contracts/ -B3 -A5
 # Storage layout — proxy uses EIP-1967 slots?
 grep -rn "0x360894\|EIP1967\|_IMPLEMENTATION_SLOT" contracts/
 ```
+
+---
+
+## 11. SUPPLEMENTAL CLASSES (EIP-712, CREATE2, TOKEN EDGES, GOVERNANCE, BRIDGE)
+
+> Added from the AgntX-Hunter/BP5 smart-contract and DeFi playbooks, rewritten as a paraphrased checklist. Run these after the 10 core classes. The original playbooks have no clear redistribution licence, so do not copy their prose into reports; use the checks and grep patterns below.
+
+### 11.1 EIP-712 Implementation Errors
+
+| Error | Consequence |
+|---|---|
+| `DOMAIN_SEPARATOR` omits `chainId` or `verifyingContract` | Cross-chain or cross-contract signature replay |
+| Separator cached at deploy, never recomputed after a chainId change | Breaks after a hard fork or replay across forks |
+| Struct hash omits `nonce` or `deadline` | Signature replay or never-expiring permit |
+| `ecrecover` returns `address(0)` on invalid signature and the check is `== address(0)` | Invalid signature accepted |
+| No check on `s` malleability (`s <= 0x7fff...`) | Signature malleability, second valid signature |
+
+```bash
+grep -rn "DOMAIN_SEPARATOR\|domainSeparator\|_domainSeparatorV4\|EIP712" contracts/ -A6
+grep -rn "ecrecover\|ECDSA\.recover" contracts/ -B10 -A5
+grep -rn "block.chainid\|chainId" contracts/ -B5 -A5
+```
+
+Check that the signed struct includes `nonce`, `deadline`, `chainId`, and the verifying contract, and that the recovered address is nonzero.
+
+### 11.2 CREATE2 and Deterministic Addresses
+
+`CREATE2` address = `keccak256(0xff ++ deployer ++ salt ++ keccak256(initCode))`.
+
+| Attack | Method |
+|---|---|
+| Pre-fund | Predict the address, send ETH/tokens before deployment, then deploy code that can spend them |
+| Pre-approve | Predict the address, get token approvals, then deploy a malicious contract at that address |
+| Metamorphic | `CREATE2` -> `selfdestruct` -> `CREATE2` with the same salt and different init code (pre-EIP-6780 chains) |
+| Address collision | Two different init codes or deployers produce the same address via a factory bug |
+
+```bash
+grep -rn "CREATE2\|create2\|salt" contracts/ -B5 -A10
+grep -rn "selfdestruct\|SELFDESTRUCT" contracts/
+```
+
+Check factories, deterministic deployers, counterfactual wallets, and any contract that holds funds or approvals before deployment.
+
+### 11.3 Forced ETH and selfdestruct
+
+`selfdestruct(recipient)` force-sends ETH and cannot be rejected by `receive()` or `fallback()`. Any invariant that uses `address(this).balance` as an accounting source is suspect.
+
+Post-EIP-6780 (Dencun): `selfdestruct` only sends ETH; code and storage are deleted only if called in the same transaction as creation.
+
+```bash
+grep -rn "selfdestruct\|address(this).balance\|SELFDESTRUCT" contracts/
+```
+
+Check `require(address(this).balance == expected)`, reward accounting, and any logic that assumes ETH can only arrive through a payable function.
+
+### 11.4 Token Standard Edge Cases
+
+| Token behavior | Bug | Fix |
+|---|---|---|
+| Fee-on-transfer | Protocol credits `amount`, receives less | Measure `balanceOf` before and after, credit the delta |
+| Rebasing | Cached balances drift from real balances | Use shares or re-read the balance; never cache a rebasing balance |
+| ERC-777 `tokensReceived` hook | Reentrancy before the transfer completes | CEI plus `nonReentrant`, or do not accept ERC-777 |
+| ERC-20 approval front-running | Spender uses the old allowance before the new one lands | `approve(0)` first, or `increaseAllowance` / `decreaseAllowance` |
+| Non-standard ERC-20 | `transfer`/`transferFrom` return nothing or false | Use `safeTransfer` / `safeTransferFrom` |
+
+```bash
+grep -rn "transferFrom\|safeTransferFrom\|balanceOf" contracts/ -B3 -A6
+grep -rn "approve\|allowance" contracts/ -B3 -A6
+grep -rn "tokensReceived\|ERC777\|_beforeTokenTransfer\|_afterTokenTransfer" contracts/ -B3 -A6
+```
+
+This is the highest-yield supplemental class for DeFi lending, vaults, and AMMs. Check every token the protocol accepts, not just the main asset.
+
+### 11.5 Governance Attacks
+
+- **Flash-loan governance:** borrow governance tokens, propose, vote, return. Only works if the protocol reads the current balance instead of a snapshot.
+- **Timelock bypass:** timelock set to 0, `emergencyExecute`, guardian or multisig override, proposal cancellation front-run.
+- **Execute-before-validation:** an `execute` that performs the calls before checking the operation state lets one batch grant itself the proposer role, set the delay to 0, and self-schedule. Test with an attacker contract whose `scheduleSelf()` rebuilds the same arrays; validation must precede the first external call.
+- **Quorum manipulation:** borrow enough tokens to meet quorum, pass a proposal, return the tokens.
+
+```bash
+grep -rn "function propose\|function vote\|quorum\|timelock\|emergency" contracts/ -B3 -A10
+grep -rn "snapshot\|getPastVotes\|balanceOf" contracts/ -B5 -A5
+```
+
+Check whether voting power is snapshotted before the proposal, whether execution is delayed, and who can cancel or override.
+
+### 11.6 Bridge Message Verification
+
+| Vector | Check |
+|---|---|
+| Replay | Nonce, chain ID, and message hash are in the signed payload and consumed once |
+| Fake deposit proof | Proof is verified against a trusted root or a known source block header |
+| Validator collusion | N-of-M threshold, key rotation, and whether M is too small |
+| Merkle proof | Leaf encoding, tree domain separation, and proof length are correct |
+| Upgrade authority | Who can swap the implementation or verifier |
+
+```bash
+grep -rn "verify\|merkle\|nonce\|chainId\|validator\|threshold" contracts/ -B5 -A10
+```
+
+Only run this class when the target actually has a bridge or cross-chain message path.
+
+### 11.7 Selector Collision and Calldata Offset Smuggling
+
+A 4-byte selector collision between a proxy admin function and an implementation function can make `admin()` execute `transfer()` logic. Enumerate selectors with `cast selectors <bytecode>` or `forge inspect <Contract> methods`.
+
+A second variant reads the selector from a FIXED calldata offset while the `bytes` argument is decoded from a caller-controlled offset. `calldataload(4 + 32 * 3)` assumes the dynamic argument starts at the standard tail position; shifting the ABI offset (for example to `0x80`) lets a decoy selector sit at byte 100 while the decoded `actionData` starts at byte 164 with a privileged selector. The permission check passes on the decoy and `functionCall` executes the real one. Parse `bytes4(actionData)` after decoding or hash the full calldata; never authorize a selector read from a fixed offset. Build the raw calldata with `abi.encodePacked` in the PoC and assert that the decoy and the executed selector differ. Add `calldataload`, `functionCall`, `actionData`, and `getActionId` to the selector sweep below.
+
+```bash
+grep -rn "fallback\|delegatecall\|admin\|selector" contracts/ -B5 -A10
+```
+
+Check proxy admin functions, `fallback` dispatch, and any custom transparent proxy.
+
+### 11.8 Weak Randomness and Commit-Reveal
+
+| Source | Predictability |
+|---|---|
+| `block.timestamp` | Validator has a small manipulation window |
+| `blockhash(block.number - 1)` | Known at execution time |
+| `blockhash(block.number)` | Always zero |
+| `block.prevrandao` | Known beacon-chain value |
+
+Commit-reveal needs a timeout and a bond; otherwise the revealer can selectively abort unfavorable outcomes.
+
+```bash
+grep -rn "block.timestamp\|blockhash\|prevrandao\|random" contracts/ -B3 -A6
+```
+
+### 11.9 MEV, JIT, and Sandwich (DEX/AMM only)
+
+- Sandwich: front-run the victim's swap, then back-run it.
+- JIT liquidity: add liquidity before a large swap and remove it after.
+- Liquidation MEV: race to liquidate an unhealthy position.
+- Protections: `minAmountOut`, deadline, private mempool, commit-reveal.
+
+```bash
+grep -rn "swap\|minAmountOut\|deadline\|slippage" contracts/ -B3 -A6
+```
+
+Skip this class for protocols that are not DEXs or AMMs.
+
+### 11.10 Precision Loss and Dust
+
+Check rounding direction, division before multiplication, share inflation, first-depositor attacks, and whether a zero-output operation should revert. This overlaps with ERC4626 and off-by-one; use it as a second pass.
+
+```bash
+grep -rn "mulDiv\|round\|precision\|decimals\|\.length" contracts/ -B3 -A6
+```
+
+### 11.11 Debt-Increasing Side Paths Bounded by the Wrong Threshold
+
+Every path that raises a borrower's debt outside `borrow` (forced replenishment, penalty, shortfall socialization, keeper-triggered top-up) must be bounded by the same credit limit the borrow path enforces. A common defect writes the final guard against the liquidation factor instead of the collateral factor: a position exactly at max LTV is healthy under `cf`, but the added penalty pushes it past `liqFactor`, so a third party can force a liquidation with no price move. Check the guard constant on every debt-increasing branch against `getCreditLimit`, and note the gap in basis points per market. Grep: `forceReplenish`, `replenish`, `penalty`, `liqFactor`, `liquidationFactor`, `collateralFactor`, `getCreditLimit`. Severity note: the loss lands on the borrower, so expect the Design-decision and User-input exclusions; report it as a forced-liquidation griefing path, not a protocol loss.
+
+### Supplemental grep sweep
+
+```bash
+# One combined sweep for the supplemental classes
+grep -rn "DOMAIN_SEPARATOR\|ecrecover\|create2\|selfdestruct\|address(this).balance\|tokensReceived\|approve(\|quorum\|timelock\|merkle\|prevrandao\|blockhash\|minAmountOut" contracts/
+```
+
+### Priority for 2026
+
+1. Token standard edge cases: highest yield in lending, vaults, and AMMs.
+2. EIP-712 and signature replay: high yield in permits, meta-transactions, and bridges.
+3. Governance and bridge: only when the target has those components.
+4. CREATE2 and forced ETH: proxy, factory, and deployment edge cases.
+5. MEV: only for DEX/AMM targets.
 
 ---
 
@@ -555,6 +790,8 @@ forge coverage --report summary
 ---
 
 ## Related Skills & Chains
+
+- **`wallet-sdk-security-audit`** — When the target is the client-side wallet SDK, CLI or agent wallet that builds and signs the transaction rather than the contracts. Workflow primitive: contract bugs stay here; key storage, authorization and userOp signing, local IPC and third-party calldata trust route there.
 
 - **`evm-defi-bounty-audit`** : When a candidate from this pattern list needs proof. That skill owns the three submission gates (attacker-controlled trigger, no admin-malice assumption, concrete loss of funds), the scope guard before every RPC, fork, build and report, fork block pinning, leg-by-leg PnL, two-direction oracle checks, fuzz negative controls and the verified-negative ledger. Use this file to pick the bug class, then load `evm-defi-bounty-audit` before `finding-validation-gate`.
 

@@ -32,22 +32,48 @@ REA tools are deferred here: load schemas with `tool_describe`, then invoke with
 4. **Get detail via export when the inline budget is exceeded.** `detail: "complete"` on analyze or evidence bundle can exceed REA's stdio response cap. Use `mcp__rea__export_evidence_bundle` with a caller-chosen absolute scratch path, then parse the file locally with Python. `get_evidence_bundle` filters require `detail: "summary"`; a filtered complete request is rejected. If `inspect_analysis_view` is absent from your tool subset, export plus local parsing is the working route.
 5. **Extract concrete facts from the exported bundle.** Read `records[].normalized_result.graph.nodes` for high-level facts (`ipc-channel`, `ipc-handler`, `context-bridge-api` nodes carry channel names and exposed members in `observations[].properties`) and `.semantic_graph.nodes` for file/line/column in `evidence.location.value`. Build a node-id map before walking `relations`. See `references/javascript-application-graph.md` for field details and a parsing pattern.
 6. **Cross-check every REA claim against real source.** REA is static and conservative. Read `preload.js`, the `ipcMain.handle` wrapper and `webPreferences` directly; decode obfuscated JS booleans by hand (`!![]` is true). Phrase negative results as static observations, not runtime proofs, for example no sender-validation observation rather than no validation exists.
-7. **Report for this user.** Indonesian, casual register, no em-dash. Lead with a compact results table, then 3 to 5 concrete findings with `path:line`, then explicit analysis limits, then 3 to 4 numbered next-action options. Include the exported evidence path as a verifiable handle. Offer heavy native or Ghidra work as an offload recommendation, not as a local default.
+7. **Report for this user.** Indonesian, casual register, no em-dash. Lead with a compact results table, then 3 to 5 concrete findings with `path:line`, then explicit analysis limits, then 3 to 4 numbered next-action options. For web captures use `script_key` with line/column plus `evidence_id` instead of `path:line`. Include the exported evidence path as a verifiable handle. Offer heavy native or Ghidra work as an offload recommendation, not as a local default.
 
 ## Web and JS browser surfaces
 
 - Discover the browser CDP endpoint from the host (`netstat -ano | grep LISTEN`,
   then `curl <endpoint>/json/version`) and pass it plus an explicit
   `allowed_origins` list to `mcp__rea__list_browser_targets`; use the returned
-  `target_id` in later calls.
+  `target_id` in later calls. When no endpoint is listening, start a dedicated
+  Chromium with `--headless=new --remote-debugging-port=<port>
+  --user-data-dir=<fresh scratch dir>` and use `http://127.0.0.1:<port>`.
+- Verify the page's real `location.href` through CDP `Runtime.evaluate` before
+  attaching REA: `/json/list` can advertise an HTTP URL while the page is still
+  `about:blank`, and REA rejects that target with `target_not_allowed`.
+- Put every origin whose scripts or resources must be retained into
+  `allowed_origins` at capture time, including third-party challenge or CDN
+  origins, and set `include_script_sources: true`. URL-less scripts are excluded
+  as `unattributed_origin` and cannot be recovered without a new capture.
+- When the URL resolves to a bot challenge (security-verification heading,
+  challenge iframe), report the gate itself as the observed result and mark
+  app-level claims unverified. Offer a caller-supplied HAR or an already
+  authenticated browser session instead of trying to bypass the gate.
+- When a challenge or missing CDP attach prevents observing the app, fetch the
+  page HTML directly with a browser User-Agent
+  (`curl -sS -L -A '<Chrome UA>' -o <scratch>/index.html <url>`) and check for
+  challenge markers. A direct fetch can return the real app HTML even when
+  automated browsers are challenged; extract script and modulepreload URLs,
+  download the first-party JS assets to scratch, and analyze them with
+  `analyze_javascript_application` using explicit `source_paths`. See
+  `references/web-js-recon.md`.
 - `mcp__rea__analyze_web_bundle` requires a `view` object. On a fresh call its
   projection accepts only `collection` values `summary`, `endpoints`, or
   `inferences`; richer views need retained evidence. Ask for `summary` first,
-  then a narrow projection.
+  then a narrow projection. Page retained facts with `inspect_analysis_view`:
+  `source: {kind: "retained-evidence", evidence_id: <parent_evidence_id>}` plus
+  `{kind: "web-page", collection: "accessibility"}` or
+  `{kind: "web-bundle", collection: "endpoints"|"inferences"}`.
 - Treat bundle endpoint lists as candidates: unresolved fetch sites and lazy
   chunks appear as coverage limits, not proof of absence. Cross-check live call
   shape with a CDP fetch/XHR recorder when it matters (see web-api-bounty-hunt,
-  `references/js-bundle-recon.md`).
+  `references/js-bundle-recon.md`). Discard `endpoint_candidate` rows whose only
+  basis is `call:<receiver>.get:unverified-network-receiver` on minified vendor
+  code: those are usually parameter keys, not URLs.
 - `inspect_web_page` and `observe_web_session` collect only after attach. A page
   that already navigated yields `attach_limited` with an empty network or
   timeline section; arm REA before navigation or use direct CDP for live flows.
@@ -55,9 +81,17 @@ REA tools are deferred here: load schemas with `tool_describe`, then invoke with
 ## Pitfalls
 
 - Do not assume the live MCP server matches the installed package after `npm install -g`: the running process keeps its old version and `binary_session` reports `alignment.state = mcp_server_restart_required`. Restart by killing the `rea.mjs` node processes, then calling `manage_connections` with `action: enable`, `connectors: [{name: "rea", mcp: true}]`. Hermes does not auto-respawn a killed stdio server.
-- Do not plan Ghidra work on REA 6.10.1 with Ghidra 12.1.x or JDK 21: the provider requires Ghidra >= 12.2 AND a 64-bit JDK 25+, and reports `unsupported_version` otherwise. `rea doctor` with explicit `GHIDRA_INSTALL_DIR` and `JAVA_HOME` is the cheapest check.
+- After upgrading the package, the first tool call can fail with `lost its stdio subprocess` while the new server boots; check that a `rea.mjs` process is alive and retry once instead of reinstalling. Prove the swap with `binary_session` plus `expected_package_version`, whose `alignment.state` must read `aligned`. REA 7.0.0 ships 274 MCP tools and 217 CLI commands; the Hermes include list is currently 90 names, each verified against the shipped `dist/mcp-catalog.json` before it was configured.
+- After editing `mcp_servers.rea.tools.include`, neither `manage_connections enable` nor a plain `reload.mcp` respawns the server: enable returns `tools: []` and reload answers `no server changes`. Force a real reconcile through `hermes gateway attach --json`: set `mcp_servers.rea.enabled false`, send `reload.mcp` over the ticket WebSocket (expect `removed: rea`), set it `true`, reload again (expect `added: rea`). The server then starts with the new filter. Verify with `tool_describe` on a newly included tool and confirm an excluded name returns `not_found`.
+- `rea doctor` flags every other client registration that pins an older runner (`npx -y rea-agents@6.x`) as `config_drift`; that is separate from the Hermes stdio registration, which uses a fixed script path. Refresh only the clients the user actually uses with `rea setup --client <name>`, and leave foreign-owned registrations alone.
+- `rea doctor` flags stale bundled skill copies as `skill:identity` config_drift. Refresh only the skill files with `rea setup --skill-client shared --skill-client antigravity --skill --yes --format json`; `--skill-client` alone leaves MCP registrations untouched (`clients: {}` in the result). Verify with `rea doctor --format json` that `identity.skill.state` is `aligned` and the installed version matches the CLI package. On 7.0.0 the bundled skill is version 63 with 274 tools.
+- The Ghidra provider requires Ghidra >= 12.2 AND a 64-bit JDK 25+, and reports `unsupported_version` otherwise. `rea doctor` with explicit `GHIDRA_INSTALL_DIR` and `JAVA_HOME` is the cheapest check; on 7.0.0 with Ghidra 12.2 + Temurin 25 every ghidra check reports healthy.
 - Confirm the engine supports the target's binary format BEFORE paying for toolchain setup: read the ELF `e_machine` first. A Solana SBPF/eBPF ELF (machine 247) is rejected by the Ghidra route at file-format level with `retryable: false`, however current Ghidra/JDK/Node are; use the behavioural program-test PoC for such programs (see solana-bounty-onchain-poc, Binary-level RE limits).
+- Check the provider matrix against the target format before opening: on win32 the Ghidra route accepts PE and DOS MZ only, Kuna is Linux/macOS-only and Hopper is macOS-only, so an ARM64 Android ELF needs the direct Ghidra headless workflow in android-app-security-review, `references/native-library-analysis.md`. Do not report the binary as unanalyzable when a direct engine path exists.
 - When `binary_session` reports `inspect_evm_interface` as `unsupported_host` on win32, do not conclude EVM analysis is impossible. Run the REA CLI from a Linux x64 environment (WSL on this host) with a Node version above the CLI floor against the same installed `rea.mjs`, using the evmole provider, and label any standalone EVMole CLI output as a cross-check rather than as REA. Why: the bundled EVM interface profile is real-verified on Linux x64 only, while the CLI path follows the Node runtime instead of the MCP host.
+- Before setting up a Linux Node toolchain for EVM work, try the bundled EVMole JSON CLI directly; its own Node floor is normally lower than the REA CLI floor. From the installed `rea-agents` package run `node <rea-agents>/node_modules/evmole/dist/evmole_cli.mjs analyze --file <runtime.hex> --include selectors,arguments,stateMutability,storage,metadata,disassembly,basicBlocks,controlFlowGraph --pretty`. It returns function selectors, inferred arguments, storage slots, disassembly and metadata without chain access; label it as a standalone EVMole cross-check and verify call guards with `eth_call` or a fork. Why: it recovers the interface immediately while the MCP EVM profile is platform-gated.
+- Treat a repo contract with the same name as a related version, not as the deployed source, until the runtime hashes match. Compare the live `cast code` hash with `forge inspect <Contract> deployedBytecode`; a matching selector set is not a byte match. A live variant can be stripped: the distributor here exposed four selectors while the repo source declared six, and the removed `verify`/`claimVerified` entry points were not reachable. Do not let a removed or different entry point carry a finding, and record the bytecode mismatch in the report limits.
+- For an admin-configured `allowedSelectors`-style global mapping, prove a live grant before treating it as a privilege-scope bug. A selector grant is not target-bound, but the setter is admin-only; query the mapping for every dangerous selector and caller, and scan the grant event over the full chain. Zero events plus false mapping reads is a negative configuration finding, not a payout.
 - The REA CLI enforces a Node floor (>22.23.4 on 22.x, >24.22.1 on 24.x, or 26.12.1+); `rea doctor` prints the exact requirement. In a fresh Linux sandbox with an older system Node, install a supported Node tarball under the workspace and export its `bin` in the SAME script that runs `rea.mjs`, because each `sbx --cloud exec` starts a new shell.
 - Do not read `target_support: unknown` in `binary_session` as a capability verdict when no target is open. The response explicitly means nothing has been opened yet; open the target and recheck candidates before telling the user a format can or cannot be analyzed.
 - When editing `mcp_servers.rea.env` via `hermes config set`, a killed/respawned MCP server can still inherit the daemon's cached old environment. A directory junction from the old configured path to the new tool version fixes this without restarting the whole desktop app; verify the effective version with `binary_session` or `rea doctor`.
@@ -74,7 +108,9 @@ REA tools are deferred here: load schemas with `tool_describe`, then invoke with
 - Do not pass a `view.collection` value that is only valid on a projected evidence id into a fresh `analyze_web_bundle` call; the guard rejects it with `invalid_input`.
 - Do not paste graph nodes or evidence JSON into chat; summarize counts and named observations, keep the full evidence on disk.
 - Do not start Ghidra on a 100 MB plus Electron executable locally without first warning about cost and recommending the cloud or Docker sandbox offload.
+- Do not retry a multi-megabyte minified JS bundle with the default 1024 MiB analyzer heap after it reports heap exhaustion or `resource_constraint`, even with `semantic_analysis: structure-only`. Start with small first-party chunks and workers, then raise `max_heap_mb` or move the analysis to a larger sandbox, and recommend offload before the expensive local retry. If the refusal names `member-mutation analysis scheduled more than N alias states`, raise `REA_JAVASCRIPT_MEMBER_MUTATION_ALIAS_STATES` for the CLI together with `max_heap_mb`; heap alone does not admit the source. See `references/web-js-recon.md` for the working sandbox recipe. Why: one large bundle can exceed the worker's V8 old space and its alias-state budget, and a longer client timeout changes neither ceiling.
 
 ## References
 
 - `references/javascript-application-graph.md` - evidence bundle layout, node kinds, Electron surface checklist, obfuscation notes.
+- `references/web-js-recon.md` - CDP capture fallback, direct-HTTP asset download, scoped JS bundle passes, retained fact views, sizing and offload decisions.

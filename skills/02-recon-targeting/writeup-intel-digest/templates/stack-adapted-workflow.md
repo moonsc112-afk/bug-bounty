@@ -87,6 +87,24 @@ Contoh pola yang hampir selalu relevan:
 - Simpan pelajaran yang sudah dikonfirmasi dengan scope, bukti, dan status
   bisa direvisi. Riwayat chat penuh berisi asumsi yang dibuang.
 
+## 3b. Ledger dan gate berhenti
+
+Simpan daftar item uji dan temuan di satu file JSON per engagement, bukan di
+riwayat chat. Tiap item punya status (`todo`, `tested`, `gated`, `vuln`, `na`)
+dan note yang wajib untuk status selain `todo`. Gate mekanis: keluar dengan kode
+2 selama masih ada `todo`, dan tolak menulis report kalau ada baris `vuln` tanpa
+finding atau finding tanpa evidence dan repro.
+
+Kalau domain sudah punya alat ledger, sebut path dan perintahnya. Kalau tidak,
+tulis satu skrip stdlib kecil, uji dengan engagement palsu, lalu pakai di target
+nyata. Contoh implementasi di mesin ini: `E:/audit/_tools/audit-ledger.py`.
+
+Generate daftar item dari registry sumber (ABI, IDL, atau manifest scope), jangan
+diketik manual. Sertakan filter untuk source path yang basi, kontrak yang versi
+HEAD-nya tidak deployed, dan nama kontrak yang bentrok antar repo. Antrean fokus
+satu kontrak diambil lewat filter substring, bukan dengan memecah ledger jadi
+banyak file.
+
 ## 4. Layout artifact per target
 
 Tunjukkan pohon direktori nyata. Satu folder per target, satu subfolder per
