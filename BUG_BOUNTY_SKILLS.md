@@ -394,7 +394,7 @@ Authorisation decorators applied to top-level entity sets; the engine joins alon
 
 NSwag is the Swagger/OpenAPI toolchain for ASP.NET Core. Default routes (`/swagger`, `/swagger/v1/swagger.json`, `/swagger/index.html`) ship enabled in many .NET 6/7/8 projects and developers leave them on in production. The exposed spec discloses every endpoint, HTTP methods, parameter names + types + formats + max-lengths, models, validation rules — a complete attack-map in JSON.
 
-### Default discovery paths (recon workflow: `web-api-bounty-hunt`; `web2-recon` is not installed)
+### Default discovery paths (recon workflow: `web-api-bounty-hunt`; `web2-recon`)
 
 ```
 # NSwag / Swashbuckle (ASP.NET Core)
@@ -452,14 +452,12 @@ Tools: `kiterunner` natively eats OpenAPI; `sj` (Swagger Jacker), `apidetector`,
 
 ## Related Skills & Chains
 
-- **Account takeover, `hunt-ato` not installed** : Mass assignment on signup/profile is the fastest path to admin. Chain primitive: API mass assignment + `hunt-oauth` and `triage-validation` → `role=admin` set on signup → ATO via privileged role on first login.
-- **Auth bypass, `hunt-auth-bypass` not installed** : JWT flaws collapse the entire auth layer. Chain primitive: JWT `alg=none` + `hunt-jwt-crypto` and `web-api-authz-matrix` → impersonate any user by setting `sub` to victim ID, no signature required.
-- **RCE chain, `hunt-rce` not installed** : Prototype pollution gadgets in Node.js dependencies (lodash, mongoose, jQuery) reach `child_process.spawn`. The Node.js gadget chain is described here, not in a separate installed skill; use `triage-validation` for the severity gate.
-- **Subdomain takeover, `hunt-subdomain` not installed** : CORS regex with wildcard subdomain trusts a takeoverable host. For discovery use `web-api-bounty-hunt`; the CORS section is in this skill. Chain primitive: CORS allowlist `*.target.com` + subdomain takeover → attacker-controlled origin reads credentialed API responses.
-- **Payload bank, `security-arsenal` not installed** : the JWT Attack Payloads section (alg=none, kid path traversal, JWK injection, embedded JWK) and the Mass-Assignment Field Wordlist (`is_admin`, `role`, `verified`, `permissions`, `org_id`, `tenant_id`) are in this skill. Also use `triage-validation` and `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
+- **Account takeover, `hunt-ato`** : Mass assignment on signup/profile is the fastest path to admin. Chain primitive: API mass assignment + `hunt-oauth` and `triage-validation` → `role=admin` set on signup → ATO via privileged role on first login.
+- **Auth bypass, `hunt-auth-bypass`** : JWT flaws collapse the entire auth layer. Chain primitive: JWT `alg=none` + `hunt-jwt-crypto` and `web-api-authz-matrix` → impersonate any user by setting `sub` to victim ID, no signature required.
+- **RCE chain, `hunt-rce`** : Prototype pollution gadgets in Node.js dependencies (lodash, mongoose, jQuery) reach `child_process.spawn`. The Node.js gadget chain is described here, not in a separate installed skill; use `triage-validation` for the severity gate.
+- **Subdomain takeover, `hunt-subdomain`** : CORS regex with wildcard subdomain trusts a takeoverable host. For discovery use `web-api-bounty-hunt`; the CORS section is in this skill. Chain primitive: CORS allowlist `*.target.com` + subdomain takeover → attacker-controlled origin reads credentialed API responses.
+- **Payload bank, `security-arsenal`** : the JWT Attack Payloads section (alg=none, kid path traversal, JWK injection, embedded JWK) and the Mass-Assignment Field Wordlist (`is_admin`, `role`, `verified`, `permissions`, `org_id`, `tenant_id`) are in this skill. Also use `triage-validation` and `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
 - **`triage-validation`** — Apply the Server-Policy-vs-State gate: a permissive CORS header alone is informational; demonstrate actual cross-origin credentialed read of sensitive data before reporting.
-
----
 
 ### hunt-aspnet
 
@@ -1862,14 +1860,12 @@ The following real, verified bug-bounty / coordinated-disclosure cases extend th
 
 ## Related Skills & Chains
 
-- **Race condition, `hunt-race-condition` not installed** : Every uniqueness/quota check in a logic flow is a race candidate. Use `race-condition-web-api` for the parallel-HTTP and Turbo Intruder method. Chain primitive: Business logic (coupon/credit/promotion) + race condition → coupon redeemed N times in a single TCP packet via Turbo Intruder.
-- **Object-level authz, `hunt-idor` not installed** : Logic flows that trust a client-supplied identifier (order_id, tenant_id, beneficiary_id) overlap directly with IDOR. Use `web-api-authz-matrix`. Chain primitive: business-logic step-skip + IDOR on beneficiary_id → transfer funds from victim account.
+- **Race condition, `hunt-race-condition`** : Every uniqueness/quota check in a logic flow is a race candidate. Use `race-condition-web-api` for the parallel-HTTP and Turbo Intruder method. Chain primitive: Business logic (coupon/credit/promotion) + race condition → coupon redeemed N times in a single TCP packet via Turbo Intruder.
+- **Object-level authz, `hunt-idor`** : Logic flows that trust a client-supplied identifier (order_id, tenant_id, beneficiary_id) overlap directly with IDOR. Use `web-api-authz-matrix`. Chain primitive: business-logic step-skip + IDOR on beneficiary_id → transfer funds from victim account.
 - **`hunt-api-misconfig`** — Step-skip and verification-bypass often live next to mass-assignment fields. Chain primitive: business-logic email-verify skip + API mass assignment (`verified:true, role:admin`) → ATO without email control.
-- **Account takeover, `hunt-ato` not installed** : Logic bugs in password reset, email change, and recovery flows are core ATO paths. Use `hunt-oauth` and `triage-validation`. Chain primitive: business logic (email change accepts without re-auth) + ATO path → silent victim email swap → password reset to attacker mailbox.
+- **Account takeover, `hunt-ato`** : Logic bugs in password reset, email change, and recovery flows are core ATO paths. Use `hunt-oauth` and `triage-validation`. Chain primitive: business logic (email change accepts without re-auth) + ATO path → silent victim email swap → password reset to attacker mailbox.
 - **`security-arsenal`** — Load the Business-Logic Probe Checklist (negative quantity, decimal overflow, currency swap, step-skip via direct URL nav, state-machine reverse) and the Always-Rejected list to avoid filing self-inflicted bugs.
 - **`triage-validation`** — Apply the 7-Question Gate (especially Q4 "Is this exploitable by an outside attacker without unrealistic preconditions?"): logic bugs need a concrete dollar/PII/state impact, not just "the flow looks weird".
-
----
 
 ### hunt-cache-poison
 
@@ -2021,6 +2017,15 @@ curl -s -b "session=YOUR_SESSION" \
 # Then fetch without auth from another client
 curl -s "https://target.com/account/profile.css"
 ```
+
+**Deliver the trigger past SameSite=Lax.** A session cookie with no explicit `SameSite` falls back to Lax in Chromium, which strips it from cross-site subresources (`<img>`, `fetch`, `<script>`), so the victim's authenticated page never reaches the cache. Top-level GET navigation is exempt, so serve an auto-redirect:
+
+```html
+<meta http-equiv="refresh" content="0; url=https://target.com/?cacheBuster=7f3a">
+<a href="https://target.com/?cacheBuster=7f3a">continue</a>
+```
+
+Use a fresh parameter per victim so their response lands under a new cache key, then request the same URL with no cookie and check for `X-Cache: HIT`. Absent-SameSite means Lax-by-default only in Chromium; Firefox and Safari apply their own defaults, so name the browser tested. Verified chain: tinopreter, "Cracking SameSite for a $2,000 Web Cache Deception" (29 May 2026), cached homepage with the logged-in user's JWT inside inline JS.
 
 **Force cache miss to test poison without hitting cached version:**
 ```bash
@@ -2204,12 +2209,10 @@ The following real, verified bug-bounty / coordinated-disclosure cases extend th
 ## Related Skills & Chains
 
 - **`hunt-xss`** — Cache poisoning is the multiplier that turns reflected XSS (low-severity self-inflicted) into stored XSS across every CDN-edge visitor. Chain primitive: `X-Forwarded-Host: attacker.com` poisons cached script src → cached response now contains `<script src="//attacker.com/x.js">` → every visitor to that CDN edge executes attacker JS, persistent for the full Cache-Control max-age.
-- **Request smuggling, `hunt-http-smuggling` not installed** : Smuggling bypasses front-end cache-key normalization and WAF stripping of poison headers, hitting the cache server directly. The nearest installed neighbour `hunt-websocket` covers handshake-layer Upgrade smuggling, not a validated cache-smuggling chain. Chain primitive: CL.TE smuggle delivers `X-Forwarded-Host: attacker.com` to the cache backend past the WAF that stripped it at the edge → poisoned entry stored under the victim's normal URL → de-sync poisoning where the smuggled request becomes the cached response for the next victim.
-- **Auth bypass, `hunt-auth-bypass` not installed** : Web Cache Deception turns authenticated pages into publicly-cached responses, leaking session-bound content to unauthenticated attackers. Use `hunt-oauth` for the ATO step and `triage-validation` for the severity gate. Chain primitive: `/account/profile.css` served as authenticated HTML, cached as static asset → attacker fetches same URL without auth and reads victim's email/tokens → session cookies in body → full ATO.
-- **Wordlist, `security-arsenal` not installed** : the unkeyed-header wordlist (`X-Forwarded-Host`, `X-Host`, `X-Forwarded-Server`, `X-HTTP-Host-Override`, `Forwarded`, `X-Original-URL`) and the WCD path-extension list (`.css`, `.js`, `.jpg`, `.ico`, `;.css`, `%2e%2ecss`) are in this skill. Also use `triage-validation` and `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
+- **Request smuggling, `hunt-http-smuggling`** : Smuggling bypasses front-end cache-key normalization and WAF stripping of poison headers, hitting the cache server directly. The nearest installed neighbour `hunt-websocket` covers handshake-layer Upgrade smuggling, not a validated cache-smuggling chain. Chain primitive: CL.TE smuggle delivers `X-Forwarded-Host: attacker.com` to the cache backend past the WAF that stripped it at the edge → poisoned entry stored under the victim's normal URL → de-sync poisoning where the smuggled request becomes the cached response for the next victim.
+- **Auth bypass, `hunt-auth-bypass`** : Web Cache Deception turns authenticated pages into publicly-cached responses, leaking session-bound content to unauthenticated attackers. Use `hunt-oauth` for the ATO step and `triage-validation` for the severity gate. Chain primitive: `/account/profile.css` served as authenticated HTML, cached as static asset → attacker fetches same URL without auth and reads victim's email/tokens → session cookies in body → full ATO.
+- **Wordlist, `security-arsenal`** : the unkeyed-header wordlist (`X-Forwarded-Host`, `X-Host`, `X-Forwarded-Server`, `X-HTTP-Host-Override`, `Forwarded`, `X-Original-URL`) and the WCD path-extension list (`.css`, `.js`, `.jpg`, `.ico`, `;.css`, `%2e%2ecss`) are in this skill. Also use `triage-validation` and `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
 - **`triage-validation`** — Run the Pre-Severity Gate before claiming Critical: the poisoned response MUST be reproducible from a separate IP/incognito without your poison headers. If only your own browser sees the effect, it's a self-cache and N/A.
-
----
 
 ### hunt-captcha-bypass
 
@@ -5163,7 +5166,7 @@ A common claim is "alias batching defeats per-user rate limits and double-spend 
 - 10 aliased `redeemCoupon` mutations in one request → only `r1` succeeds, r2-r10 fail with `already_redeemed`. Alias batching alone is insufficient.
 - The same 10 mutations as **20 parallel HTTP POSTs** → 20 successes ($2000 from a $100 coupon).
 
-**Operator rule:** treat alias batching as a single-RTT recon primitive. For race-target exploitation, combine with the parallel-HTTP and Turbo Intruder single-packet attack in `race-condition-web-api`; `hunt-race-condition` is not installed. Verified in `docs/verification/phase2e-jwt-graphql-race.md` Test 11 vs Test 12.
+**Operator rule:** treat alias batching as a single-RTT recon primitive. For race-target exploitation, combine with the parallel-HTTP and Turbo Intruder single-packet attack in `race-condition-web-api`; `hunt-race-condition`. Verified in `docs/verification/phase2e-jwt-graphql-race.md` Test 11 vs Test 12.
 
 ---
 
@@ -5255,14 +5258,12 @@ The following real, verified bug-bounty / coordinated-disclosure cases extend th
 
 ## Related Skills & Chains
 
-- **Object-level authz, `hunt-idor` not installed** : GraphQL `node(id:)` and global-relay-ID resolvers are IDOR factories: same shape, no scoping. Use `web-api-authz-matrix`. Chain primitive: GraphQL introspection + IDOR (`node()` resolver) → cross-tenant data via base64-decoded type:id replay.
+- **Object-level authz, `hunt-idor`** : GraphQL `node(id:)` and global-relay-ID resolvers are IDOR factories: same shape, no scoping. Use `web-api-authz-matrix`. Chain primitive: GraphQL introspection + IDOR (`node()` resolver) → cross-tenant data via base64-decoded type:id replay.
 - **`hunt-api-misconfig`** — GraphQL mutations are mass-assignment magnets: clients send full input objects, server merges. Chain primitive: GraphQL mutation + extra fields (`isAdmin:true`, `verified:true`) → mass assignment → role escalation.
 - **`hunt-business-logic`** — GraphQL aliases let you call the same mutation N times in one request, defeating per-request rate limits. Chain primitive: aliased mutation + business-logic flaw → coupon redeemed N times in single network round-trip.
-- **Race condition, `hunt-race-condition` not installed** : GraphQL batching collapses N mutations into one HTTP packet, a single-packet race vehicle. Use `race-condition-web-api`. Chain primitive: GraphQL batch + race → atomic-update missing → double-spend balance.
+- **Race condition, `hunt-race-condition`** : GraphQL batching collapses N mutations into one HTTP packet, a single-packet race vehicle. Use `race-condition-web-api`. Chain primitive: GraphQL batch + race → atomic-update missing → double-spend balance.
 - **`security-arsenal`** — Load the GraphQL Payload Pack: introspection query, schema-suggestion error probe, alias amplification template, depth-bomb DoS payload, batch-attack template.
 - **`triage-validation`** — Apply the Body-Diff Rule: introspection alone is informational; require a concrete cross-tenant read or mutation-with-impact PoC before submitting.
-
----
 
 ### hunt-grpc
 
@@ -6524,8 +6525,6 @@ A 200 that returns only your own data, or a 401, is not proof.
   user data (e.g. other users' emails) in the response.
 - `alg:none` rejected (401) just means that flaw is patched — try key confusion
   before concluding the app is safe.
-
----
 
 ### hunt-k8s
 
@@ -9339,6 +9338,39 @@ intent://
    - Try parameter pollution: `redirect_uri=https://legit.com&redirect_uri=https://evil.com`
    - Try encoded characters: `%2F`, `%40`, `%23` to confuse parsers
 
+   **Pre-auth matrix (no account needed).** The authorize endpoint decides before
+   any login, so the whole parameter surface can be mapped unauthenticated. The
+   oracle is the redirect it issues: a REJECTED request 302s to the REGISTERED
+   redirect_uri with `error=invalid_request`, while an ACCEPTED one 302s to the
+   login page. Read `Location` with redirects off and compare.
+
+   - Recover the real `client_id` and `redirect_uri` from the app bundle instead
+     of guessing: grep the JS for `clientId:"`, `loginRedirectUri:` and the auth
+     base URL. Page config is often base64 in `window.__env`, so decode it. If
+     the endpoints are not in the main bundles, parse the webpack runtime's chunk
+     map (`.u=H=>...`) and fetch chunks until the auth module appears; the login
+     UI can live in a lazily loaded chunk that also names the auth API paths.
+   - The authorize request frequently loads in a hidden iframe rather than a
+     top-level navigation. Hook the iframe `src` setter (or read `iframe.src`)
+     after triggering the login button; waiting for a URL change captures
+     nothing.
+   - Send one mutation per request: host suffix, subdomain, userinfo, semicolon,
+     backslash, trailing dot, traversal (plain and percent-encoded), query
+     append, fragment, scheme downgrade, prefix truncation,
+     `response_type=token|id_token|code token`, `response_mode=form_post`,
+     `prompt=none`.
+   - Send `redirect_uri` twice, once valid and once attacker-controlled, in BOTH
+     orders. Asymmetric acceptance (valid-first accepted, evil-first rejected)
+     is a parser differential, but it is a LEAD, not ATO: the code is delivered
+     only after login, so write "an authenticated run is needed to confirm which
+     URI receives the code" instead of claiming account takeover.
+   - `code_challenge_method=plain` or a short `code_challenge` being accepted
+     weakens the server but is not exploitable when the client always sends
+     S256: the attacker cannot change the challenge the client computes. Do not
+     report it alone.
+   - A 64-byte opaque `?a=` blob on the login redirect is encrypted state; do not
+     burn time trying to decode it.
+
 4. **Test `state` parameter (CSRF)**
    - Remove `state` entirely — does the flow complete?
    - Reuse a fixed `state` value across sessions
@@ -9415,6 +9447,37 @@ on an OAuth protocol weakness, use this order:
     - Run Gate 0 check before reporting
 
 ---
+
+## OIDC issuer internals: verifier wiring and single-use state
+
+When the target is the issuer itself, not a relying party, read the verifier
+constructors and the session store before probing parameters. Two defects recur
+and are provable without a live victim.
+
+**DPoP/nonce replay.** Nimbus `DPoPTokenRequestVerifier` and
+`DPoPProtectedResourceRequestVerifier` take a `SingleUseChecker`; passing `null`
+disables jti replay detection. Grep the issuer for the constructor call and for
+`new DPoPIssuer(...)` followed by a null last argument. Prove it with two calls
+using the same proof and nonce: with null the second passes, with an in-memory
+checker it fails "The jti was already used ...". Rotating the nonce on success
+does not replace the jti check for a proof replayed before rotation.
+
+**Authorization-code single use.** A code is single-use only if load, state
+check and save are atomic. Read the session entity for `@Version` and the
+adapter's save path: a read-modify-write adapter with no optimistic lock lets
+two concurrent token requests both read the expected state and both mint a token
+set. Prove it at SQL level first: two transactions read the state, sleep, then
+update without a state predicate; both report one row updated. Add
+`SELECT ... FOR UPDATE` and a `WHERE state = expected` predicate; the second
+transaction then reads the new state and updates zero rows. Treat a duplicate
+token set as a replay finding, not as account takeover.
+
+**Trust-anchor flags.** `allowSelfSigned` usually bypasses only the explicit
+self-signed rejection; it does not add the presented certificate as a trust
+anchor. Test with two self-signed certs: the attacker cert against the
+configured anchor must fail "Path does not chain with any of the trust
+anchors", while the anchor against itself passes. Do not report a trust bypass
+from the flag alone.
 
 ## Payload & Detection Patterns
 
@@ -9703,14 +9766,12 @@ A server-side prefix-match flaw on `redirect_uri` is **necessary but not suffici
 
 ## Related Skills & Chains
 
-- **Subdomain takeover chain, `hunt-subdomain` not installed** : The single highest-impact OAuth chain. For discovery use `web-api-bounty-hunt` and `bugbounty-target-selection`. Chain primitive: OAuth `redirect_uri` validator accepts any `*.target.com` subdomain + recon reveals `dev-staging.target.com` CNAMEs to a deprovisioned Heroku/S3/Azure app → claim the dangling subdomain → host an OAuth callback receiver there → craft `/oauth/authorize?redirect_uri=https://dev-staging.target.com/cb` → victim clicks → auth code lands on attacker-claimed subdomain → exchange for token → ATO. The redirect_uri whitelist passed because the subdomain is "legitimately" under target.com control.
-- **Account takeover, `hunt-ato` not installed** : OAuth state-CSRF is the textbook ATO-via-account-linking primitive. Use `triage-validation` for the severity gate. Chain primitive: `state` parameter absent or not session-bound + victim is already logged into target.com + attacker initiates OAuth flow from their own account, captures `code` before exchange + crafts callback URL with attacker's code → forces victim to visit → victim's target.com session is now linked to attacker's Google/Facebook identity → attacker logs in via Google → owns victim's account.
-- **AI agent OAuth, `hunt-llm-ai` not installed** : Modern OAuth flows for AI agents (ChatGPT plugins, Claude MCP servers, agentic copilots) reuse OAuth 2.1 + PKCE. Use `agent-mcp-codebase-audit` and `web-api-bounty-hunt`. Chain primitive: agentic AI accepts `redirect_uri` from indirect prompt-injection in a document → model crafts OAuth authorize URL with attacker callback → user clicks "approve" thinking it's the agent's own flow → tokens exfiltrated via tool-use to attacker domain.
-- **SAML XSW chain, `hunt-saml` not installed** : When OAuth is layered atop a SAML IdP, the IdP-level XSW becomes the OAuth ATO path. Use this skill's OAuth section plus `web-api-authz-matrix`. Chain primitive: SAML SP that issues OAuth tokens after assertion-validation + XSW attack on the assertion alters `NameID` to admin user → SP issues OAuth token bearing admin identity → OAuth-scoped APIs grant admin access.
+- **Subdomain takeover chain, `hunt-subdomain`** : The single highest-impact OAuth chain. For discovery use `web-api-bounty-hunt` and `bugbounty-target-selection`. Chain primitive: OAuth `redirect_uri` validator accepts any `*.target.com` subdomain + recon reveals `dev-staging.target.com` CNAMEs to a deprovisioned Heroku/S3/Azure app → claim the dangling subdomain → host an OAuth callback receiver there → craft `/oauth/authorize?redirect_uri=https://dev-staging.target.com/cb` → victim clicks → auth code lands on attacker-claimed subdomain → exchange for token → ATO. The redirect_uri whitelist passed because the subdomain is "legitimately" under target.com control.
+- **Account takeover, `hunt-ato`** : OAuth state-CSRF is the textbook ATO-via-account-linking primitive. Use `triage-validation` for the severity gate. Chain primitive: `state` parameter absent or not session-bound + victim is already logged into target.com + attacker initiates OAuth flow from their own account, captures `code` before exchange + crafts callback URL with attacker's code → forces victim to visit → victim's target.com session is now linked to attacker's Google/Facebook identity → attacker logs in via Google → owns victim's account.
+- **AI agent OAuth, `hunt-llm-ai`** : Modern OAuth flows for AI agents (ChatGPT plugins, Claude MCP servers, agentic copilots) reuse OAuth 2.1 + PKCE. Use `agent-mcp-codebase-audit` and `web-api-bounty-hunt`. Chain primitive: agentic AI accepts `redirect_uri` from indirect prompt-injection in a document → model crafts OAuth authorize URL with attacker callback → user clicks "approve" thinking it's the agent's own flow → tokens exfiltrated via tool-use to attacker domain.
+- **SAML XSW chain, `hunt-saml`** : When OAuth is layered atop a SAML IdP, the IdP-level XSW becomes the OAuth ATO path. Use this skill's OAuth section plus `web-api-authz-matrix`. Chain primitive: SAML SP that issues OAuth tokens after assertion-validation + XSW attack on the assertion alters `NameID` to admin user → SP issues OAuth token bearing admin identity → OAuth-scoped APIs grant admin access.
 - **`security-arsenal`** — Pull the OAuth `redirect_uri` Bypass Table (host-confusion `legit.com@evil.com`, `legit.com.evil.com`, path-traversal, parameter pollution, encoded-slash `%2F`, fragment-injection `#legit.com`) and the open-redirect chain catalog when exact-match validation forces you to find an open-redirect on the whitelisted domain first.
 - **`triage-validation`** — Run the Pre-Severity Gate before claiming Critical on an OAuth "open redirect" that doesn't actually leak a token (only the `state` param, or the callback page doesn't include credentials in URL). State-only leakage is Low; token/code leakage with successful exchange demonstration is Critical. The exchange-the-code step is non-negotiable.
-
----
 
 ### hunt-open-redirect
 
@@ -13140,13 +13201,11 @@ The following real, verified bug-bounty / CVE / coordinated-disclosure cases ext
 
 ## Related Skills & Chains
 
-- **RCE primitive, `hunt-rce` not installed** : A SQLi against a DB user with `FILE`, `xp_cmdshell`, or `COPY FROM PROGRAM` privileges is an RCE primitive, not just a data-read. Use `deserialization-hunt` for gadget chains and `triage-validation` for severity. Chain primitive: MSSQL union-based SQLi → `EXEC xp_cmdshell 'whoami'` → RCE as `NT AUTHORITY\SYSTEM`; Postgres SQLi with `pg_read_server_files` or `COPY ... FROM PROGRAM 'id'` → RCE; MySQL SQLi with `FILE` → write webshell to web-root via `INTO OUTFILE`.
-- **Object-level authz, `hunt-idor` not installed** : Once SQLi gives you arbitrary read on the users table, you have the IDs/UUIDs needed to enumerate IDOR endpoints at scale. Use `web-api-authz-matrix`. Chain primitive: blind SQLi extracts `users.uuid` column → feed UUIDs into `/api/users/{uuid}/profile` → confirmed mass IDOR-with-PII rather than a theoretical broken-access-control.
-- **Auth bypass, `hunt-auth-bypass` not installed** : Classic `' OR 1=1 --` in login forms or session tables is auth-bypass-via-SQLi. Use `hunt-oauth` and `hunt-jwt-crypto`. Chain primitive: SQLi on the `password_reset_tokens` table → read or insert a token row for `admin@target.com` → ATO without ever seeing the original password.
+- **RCE primitive, `hunt-rce`** : A SQLi against a DB user with `FILE`, `xp_cmdshell`, or `COPY FROM PROGRAM` privileges is an RCE primitive, not just a data-read. Use `deserialization-hunt` for gadget chains and `triage-validation` for severity. Chain primitive: MSSQL union-based SQLi → `EXEC xp_cmdshell 'whoami'` → RCE as `NT AUTHORITY\SYSTEM`; Postgres SQLi with `pg_read_server_files` or `COPY ... FROM PROGRAM 'id'` → RCE; MySQL SQLi with `FILE` → write webshell to web-root via `INTO OUTFILE`.
+- **Object-level authz, `hunt-idor`** : Once SQLi gives you arbitrary read on the users table, you have the IDs/UUIDs needed to enumerate IDOR endpoints at scale. Use `web-api-authz-matrix`. Chain primitive: blind SQLi extracts `users.uuid` column → feed UUIDs into `/api/users/{uuid}/profile` → confirmed mass IDOR-with-PII rather than a theoretical broken-access-control.
+- **Auth bypass, `hunt-auth-bypass`** : Classic `' OR 1=1 --` in login forms or session tables is auth-bypass-via-SQLi. Use `hunt-oauth` and `hunt-jwt-crypto`. Chain primitive: SQLi on the `password_reset_tokens` table → read or insert a token row for `admin@target.com` → ATO without ever seeing the original password.
 - **`security-arsenal`** — Reach for the SQLi payload tree (WAF-bypass union variants `/**/UnIoN/**/SeLeCt/**/`, MSSQL `WAITFOR DELAY '0:0:10'`, MySQL `SLEEP(10)`, Postgres `pg_sleep(10)`, Oracle `DBMS_PIPE.RECEIVE_MESSAGE`, NoSQLi `{"$ne": null}` / `{"$where": "sleep(5000)"}`, second-order via stored-then-rendered fields).
 - **`triage-validation`** — Apply the Reproducibility Gate before reporting. A 200ms delta on a sleep-10 payload is noise, not blind SQLi. Require statistical evidence (5 trials at 0s vs 5 trials at 10s, non-overlapping confidence intervals) or an OOB DNS callback with a unique marker. The hunt-sqli internal sentinel/baseline pattern exists for exactly this.
-
----
 
 ### hunt-ssrf
 
@@ -13656,13 +13715,11 @@ The following real, verified bug-bounty / coordinated-disclosure cases extend th
 ## Related Skills & Chains
 
 - **`cloud-iam-deep`** — SSRF is the canonical entry to cloud metadata service. Chain primitive: SSRF → IMDSv1 token theft → `cloud-iam-deep` privilege escalation reaches `iam:CreateUser` / `sts:AssumeRole` on cross-account roles.
-- **LLM tool SSRF, `hunt-llm-ai` not installed** : LLMs with fetch_url tools become SSRF proxies bypassing network egress controls. Use `agent-mcp-codebase-audit` and `web-api-bounty-hunt`. Chain primitive: LLM tool-use (fetch_url) + SSRF → attacker URL exfils chat history and IMDS token from the LLM container.
-- **RCE via gopher, `hunt-rce` not installed** : Internal Redis/Memcached are unauthenticated by default and reachable via gopher://. Use `deserialization-hunt` for gadget chains and `triage-validation` for severity. Chain primitive: SSRF + Gopher → internal Redis `CONFIG SET dir` + RCE via cron / SSH authorized_keys write.
-- **Cloud misconfig, `hunt-cloud-misconfig` not installed** : Internal-only buckets/APIs become reachable through SSRF egress. Use this skill for the SSRF half and `web-api-bounty-hunt` for the cloud surface. Chain primitive: SSRF + DNS rebinding → SSRF-protected-endpoint bypass → internal /admin or private S3 bucket read.
+- **LLM tool SSRF, `hunt-llm-ai`** : LLMs with fetch_url tools become SSRF proxies bypassing network egress controls. Use `agent-mcp-codebase-audit` and `web-api-bounty-hunt`. Chain primitive: LLM tool-use (fetch_url) + SSRF → attacker URL exfils chat history and IMDS token from the LLM container.
+- **RCE via gopher, `hunt-rce`** : Internal Redis/Memcached are unauthenticated by default and reachable via gopher://. Use `deserialization-hunt` for gadget chains and `triage-validation` for severity. Chain primitive: SSRF + Gopher → internal Redis `CONFIG SET dir` + RCE via cron / SSH authorized_keys write.
+- **Cloud misconfig, `hunt-cloud-misconfig`** : Internal-only buckets/APIs become reachable through SSRF egress. Use this skill for the SSRF half and `web-api-bounty-hunt` for the cloud surface. Chain primitive: SSRF + DNS rebinding → SSRF-protected-endpoint bypass → internal /admin or private S3 bucket read.
 - **`security-arsenal`** — Load the SSRF IP Bypass Table (11 techniques: decimal IP, IPv6 mapped, octal, suffix dot, DNS rebinding, redirect chain, etc.) before testing filters.
 - **`triage-validation`** — Apply the OOB-Or-It-Didn't-Happen gate: every blind SSRF claim requires a Burp Collaborator hit with a unique marker before report submission.
-
----
 
 ### hunt-ssti
 
@@ -14506,7 +14563,7 @@ These are public, verifiable references. Use them to calibrate what a *real* WS 
 |---|-------------|-------|--------|
 | 1 | PortSwigger Web Security Academy — "Cross-site WebSocket hijacking" (research + labs) | CSWSH | Canonical CSWSH model: cookie-auth handshake + no CSRF token + missing Origin check → attacker reads/sends as victim. The authoritative methodology. |
 | 2 | Christian Schneider — "Cross-Site WebSocket Hijacking (CSWSH)" (original disclosure/write-up, 2013) | CSWSH | First public CSWSH technique: cookie-auth handshake + no Origin enforcement; PoC must prove victim-data receipt in the attacker browser, not just a 101. |
-| 3 | Coda CSWSH (the repo calls this the hunt-csrf set; hunt-csrf is not installed, use hunt-oauth plus triage-validation) | CSWSH | Real-time collab apps commonly authenticate the socket purely via cookie; Origin allow-listing was the missing control. |
+| 3 | Coda CSWSH (the repo calls this the hunt-csrf set; see `hunt-csrf` for the CSRF mapping, and `hunt-oauth` plus `triage-validation` for the auth chain) | CSWSH | Real-time collab apps commonly authenticate the socket purely via cookie; Origin allow-listing was the missing control. |
 | 4 | CVE-2020-7662 — `websocket-extensions` (Node) ReDoS | DoS | A crafted `Sec-WebSocket-Extensions` header triggers catastrophic backtracking — handshake header is an attack surface, not just frames. |
 | 5 | CVE-2024-37890 — `ws` (Node) DoS | DoS | Many handshake request headers exhaust the server; confirms the handshake itself is parser-attackable pre-frames. |
 | 6 | Outdated `socket.io` / Engine.IO stacks | socket.io | Motivates the version-fingerprint step in Phase 7 — fingerprint the version, then check that release's known advisories. |
@@ -14761,8 +14818,6 @@ brew install websocat                # alt client; supports text/binary + autore
 - No auth on admin/privileged WS actions: **Critical**
 - Financial message tampering (server-confirmed): **Critical**
 - Namespace/room subscription bypass (cross-tenant): **High**
-
----
 
 ### hunt-xss
 
@@ -15159,7 +15214,7 @@ XSS as a standalone finding gets paid at Low-Medium on mature programs. Real pay
 - **B.** Find a CSRF-vulnerable endpoint that mutates that field (no anti-CSRF token, or `text/plain` enctype bypass).
 - **C.** Craft attacker-hosted page that submits the CSRF form setting `bio` to the XSS payload. Victim visits attacker page → CSRF fires → victim's profile updated → victim's next visit to their own profile executes attacker JS.
 - **Impact:** Self-XSS that "doesn't pay" becomes ATO. The payload runs in the victim's authenticated session — extract cookie, force email change via XHR, password reset → full ATO.
-- **Real shape:** Multiple H1 disclosures 2019-2023 across social platforms. `hunt-csrf` is not installed; for the CSRF mutation step use `hunt-oauth` on auth flows and `triage-validation` for the severity gate.
+- **Real shape:** Multiple H1 disclosures 2019-2023 across social platforms. `hunt-csrf`; for the CSRF mutation step use `hunt-oauth` on auth flows and `triage-validation` for the severity gate.
 
 ### Chain 3 — DOM XSS on /signin or /oauth Callback → Fragment Token Capture → ATO
 
@@ -15175,7 +15230,7 @@ XSS as a standalone finding gets paid at Low-Medium on mature programs. Real pay
 - **B.** CSP frequently applies to HTML responses but NOT to `image/svg+xml` responses. The SVG executes JS in the context of whichever origin serves it.
 - **C.** If the SVG is served same-origin (common when uploads go to `target.com/uploads/<sha>.svg`), the executing JS has full session-cookie access and can call any same-origin API.
 - **Impact:** Stored XSS on the trusted origin without going through any reflected/stored content vector — bypasses CSP entirely; pulls session cookies, calls password-change endpoints, ATO.
-- **Real shape:** Multiple disclosed cases across SaaS uploaders. `hunt-file-upload` is not installed; the SVG section is in this skill. For XXE use `hunt-api-misconfig` or `hunt-ssrf` (Zivver/Lab45 SVG-upload chains).
+- **Real shape:** Multiple disclosed cases across SaaS uploaders. `hunt-file-upload`; the SVG section is in this skill. For XXE use `hunt-api-misconfig` or `hunt-ssrf` (Zivver/Lab45 SVG-upload chains).
 
 ### Chain 5 — postMessage XSS + Origin Check Bypass → Cross-Origin Token Exfil → ATO
 
@@ -15199,22 +15254,20 @@ When you confirm XSS at A, immediately ask: what state-changing endpoint or toke
 
 Cross-references:
 - `hunt-cache-poison` : Chain 1, installed
-- Chain 2: `hunt-csrf` not installed; fallback `hunt-oauth` and `triage-validation`
+- Chain 2: `hunt-csrf`, plus `hunt-oauth` and `triage-validation`
 - `hunt-oauth` : Chains 3 and 5, installed
-- Chain 4: `hunt-file-upload` not installed, SVG section is in this skill. `hunt-xxe` not installed; fallback `hunt-api-misconfig` or `hunt-ssrf`
-- Chains 2 through 5 terminal impact: `hunt-ato` not installed; fallback `hunt-oauth` and `triage-validation`
+- Chain 4: `hunt-file-upload` (SVG section also in this skill), `hunt-xxe`; also `hunt-api-misconfig` or `hunt-ssrf`
+- Chains 2 through 5 terminal impact: `hunt-ato`, via `hunt-oauth` and `triage-validation`
 
 ---
 
 ## Related Skills & Chains
 
 - **`hunt-cache-poison`** — Reflected XSS becomes stored-equivalent at CDN scale when the vulnerable parameter is unkeyed. Chain primitive: `X-Forwarded-Host: attacker.com` poisons a cached response whose `<script src=...>` now points at attacker.com → every CDN-edge visitor executes attacker JS without any per-victim interaction.
-- **CSRF chain, `hunt-csrf` not installed** : XSS on origin auto-defeats SameSite=Lax and same-origin checks for state-changing endpoints. Chain primitive: stored XSS in profile bio → fetch(`/settings/email`, {method:'POST', body:'email=attacker@evil'}) executes with victim's cookies and origin → silent email takeover → password reset → full ATO without the victim ever leaving the page. Use `hunt-oauth` for the auth-flow steps and `triage-validation` for the severity gate.
-- **Request smuggling, `hunt-http-smuggling` not installed** : no installed skill covers this chain. Treat it as an unverified lead only; the nearest installed neighbours are `hunt-cache-poison` for unkeyed request differentials and `hunt-websocket` for protocol-level behaviour, neither validates a smuggling payload.
-- **Payload bank, `security-arsenal` not installed** : this skill already carries the SVG+style, math+style mXSS and CSP-bypass examples. For the always-rejected list use `triage-validation` and the checklist at `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
+- **CSRF chain, `hunt-csrf`** : XSS on origin auto-defeats SameSite=Lax and same-origin checks for state-changing endpoints. Chain primitive: stored XSS in profile bio → fetch(`/settings/email`, {method:'POST', body:'email=attacker@evil'}) executes with victim's cookies and origin → silent email takeover → password reset → full ATO without the victim ever leaving the page. Use `hunt-oauth` for the auth-flow steps and `triage-validation` for the severity gate.
+- **Request smuggling, `hunt-http-smuggling`** : Treat it as a separate chain; the nearest relatives are `hunt-cache-poison` for unkeyed request differentials and `hunt-websocket` for protocol-level behaviour, neither validates a smuggling payload.
+- **Payload bank, `security-arsenal`** : this skill already carries the SVG+style, math+style mXSS and CSP-bypass examples. For the always-rejected list use `triage-validation` and the checklist at `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
 - **`triage-validation`** — Run the Pre-Severity Gate before claiming Critical on stored XSS that only fires in the attacker's own session, or before claiming reflected XSS where the canary appears HTML-encoded (`&lt;`) in the response body — those are the two most common downgrade-to-N/A traps.
-
----
 
 ### hunt-xxe
 
@@ -39445,6 +39498,11 @@ Sumber pola: writeup race condition kupon dan referensi Claude-BugHunter `hunt-r
 
 Owns the coverage axis. `finding-validation-gate` kills individual findings; this file decides what happens to the engagement after a kill. Load it whenever a test class comes back empty, when the session feels finished, or before reporting a negative verdict.
 
+## Dua lapisan
+
+- **File ini**: disiplin cakupan untuk audit on-chain (EVM, Solana, Sui, Starknet), ledger per kelas, kill versus park, dan wording verdict negatif.
+- **`references/external-redteam-engagement.md`**: conduct engagement red team eksternal (batas otorisasi, data-minimization, observasi IR, jurnal, kondisi berhenti). Muat file itu saat scope-nya "red team" jaringan, bukan bug bounty kode.
+
 ## When to Use
 
 - A test class just came back empty and the pull to stop is strong.
@@ -39552,8 +39610,6 @@ After a negative verdict, inventory the same release for in-scope components on 
 - When the handler wraps the target in try/catch to exercise a failure path, the campaign table's `Reverts` column stays 0 for those caught failures. Count successes and caught failures in handler state, log both in `afterInvariant`, and require both non-zero before recording the deployment/rollback class CLEAN. Why: a handler that catches reverts can exercise only the happy path while the table looks healthy, and a zero on the failure counter is the only evidence the rollback branch was never reached.
 - Recording a failing fuzz test as a protocol finding before tracing the revert. Insufficient token balance, a cap already filled by setUp, or a prank consumed by contract creation is harness debt: fix the fixture, rerun, and only then interpret the result.
 - Declaring a route closed on a missing private key or credential before checking whether the harness can substitute the actor and re-derive its dependent accounts. The blocker is usually a fixture gap, not a capability limit: try substitution first, then park only if a program-level constraint still binds. Telling the operator a route is impossible before that check invites the correction that it was possible all along.
-
----
 
 ### security-audit
 
@@ -41152,38 +41208,331 @@ Overlay for `report-writing` when the destination is Bugcrowd. `report-writing` 
 
 Order: validate with `finding-validation-gate`, write with `report-writing`, redact with `evidence-hygiene`, then apply this file.
 
-## When to Use
+Mekanik di bagian 1 sampai 9 berasal dari skill pack `elementalsouls/Claude-BugHunter` (upstream `bugcrowd-reporting`), digabung dengan tabel VRT dan catatan operator di bagian bawah.
 
-- The destination platform is Bugcrowd, and you are about to pick a VRT category, write a severity request, or answer an out-of-scope objection.
-- A Bugcrowd triager re-mapped the severity downward and you are deciding whether to contest.
-- Not for HackerOne, Intigriti, Immunefi or Mantis: those use their own severity scales and `report-writing` alone.
+> Companion to the generic `report-writing` skill. Use when working specifically on Bugcrowd submissions where VRT mapping, OOS-clause rebuttals, or per-program target selection matter.
 
-## Why a separate layer exists
+This skill encodes patterns that apply specifically to Bugcrowd's submission flow. For the generic per-platform templates (HackerOne / Bugcrowd / Intigriti / Immunefi report bodies), use the `report-writing` skill. For the 7-Question Gate before deciding to report at all, use `triage-validation`.
 
-Bugcrowd scores on the Vulnerability Rating Taxonomy (VRT), a public P1 to P5 taxonomy. The researcher does not set severity through a field: the VRT selection plus the severity request in the description decide it. A correct finding with the wrong VRT category is downgraded before anyone reads the impact. So the VRT row comes first and the request argues upward from it with evidence, never with adjectives.
+---
 
-VRT churns. The live taxonomy gained AI Application Security and DeFi Security branches, so confirm the row exists in the selector during submission instead of trusting any table copy, including the one below.
+## 1. VRT Category Selection — Search & Fallback Strategy
 
-## Submission shape
+Bugcrowd's submission form requires a single VRT (Vulnerability Rating Taxonomy) selection. The dropdown's default severity is bound to the chosen node — pick wrong and the form auto-suggests a lower priority (often P4) when the actual impact is P3 or P2.
 
-1. **Title**: `[VRT category] <component> <defect> leads to <impact>`, no clickbait.
-2. **VRT category**: the most specific matching row, at the lowest severity that still fits the demonstrated impact.
-3. **Severity request**: first paragraph of the description, before the technical body.
-4. **Body**: the `report-writing` template, unmodified.
-5. **Attachments**: sanitized per `evidence-hygiene`. Redacted HAR, labelled screenshots, `sha256sum` manifest when there is a bundle.
+> Note: VRT default severities are not fixed constants. Bugcrowd revises the VRT schema across versions, and individual programs can remap defaults via their own priority configuration. The P-values shown in the examples below (e.g., "No Rate Limiting on Form → Login" defaulting to P4) are the typical baseline at time of writing — always read the severity the *current* form actually auto-suggests for *this* program rather than assuming the value here.
 
-## Severity request paragraph (template)
+### 1.1 Search hierarchy (try in order, pick the highest-severity match that still describes the bug)
 
+For any finding, search the VRT dropdown with these terms in this order:
+
+1. **The bug's primary class** — e.g., `IDOR`, `XSS`, `SSRF`, `auth bypass`, `2FA bypass`
+2. **The data category exposed** — e.g., `PII`, `sensitive data exposure`, `disclosure of secrets`
+3. **The control bypassed** — e.g., `broken access control`, `authentication bypass`
+4. **The endpoint type** — e.g., `no rate limiting on form > login`, `no rate limiting on form > change password`
+5. **The generic parent node** — e.g., `Server Security Misconfiguration > Other`, `Broken Access Control > Other`
+
+### 1.2 Pick the highest-severity match that still accurately describes the bug
+
+Never select a VRT that misrepresents the bug just to get a higher default severity. Triagers will reassign and may flag the misrepresentation. The discipline is: pick the most specific *accurate* VRT, then use §2 (Manual Severity Override) if the default is wrong.
+
+### 1.3 Common mappings worth knowing
+
+| Finding type | First-choice VRT | Fallback |
+|---|---|---|
+| ATO via missing 2FA on password change | Broken Authentication & Session Management → Second Factor Authentication (2FA/MFA) → Bypass | Broken Auth → Authentication Bypass → Other |
+| Password oracle without rate limit | Broken Authentication & Session Management → Authentication Bypass → Other | Server Security Misconfiguration → No Rate Limiting on Form → Login |
+| GraphQL introspection / APQ allowlist bypass | Server Security Misconfiguration → Other (justify in body) | Broken Access Control → Other |
+| Username → real name PII enumeration | Sensitive Data Exposure → PII Leakage / Disclosure of Secrets → Non-Corporate User | Broken Access Control → Other |
+| State desync on security-sensitive action | Application-Level DoS → Other (with state-desync framing) | Server Security Misconfiguration → Other |
+| Email/SMS pumping on auth-flow endpoint | Server Security Misconfiguration → No Rate Limiting on Form → Email-Triggering / SMS-Triggering | Server Security Misconfiguration → No Rate Limiting on Action |
+| Token brute-force (email-change OTP, password reset) | Broken Authentication → Authentication Bypass → Other | Server Security Misconfiguration → No Rate Limiting on Action |
+| SSRF exposing cloud metadata / internal secrets (169.254.169.254) | Server Security Misconfiguration → Server-Side Request Forgery (SSRF) → Internal Secrets Exposure | Server Security Misconfiguration → Server-Side Request Forgery (SSRF) → Internal Data Exposure |
+| CORS with arbitrary reflected origin and credentials allowed | Server Security Misconfiguration → Unsafe Cross-Origin Resource Sharing | Broken Access Control (BAC) → Other |
+| OAuth state parameter missing or broken (account takeover) | Server Security Misconfiguration → OAuth Misconfiguration → Missing/Broken State Parameter | Server Security Misconfiguration → OAuth Misconfiguration → Account Takeover |
+| IDOR viewing or modifying sensitive user objects (numeric/iterable ID) | Broken Access Control (BAC) → Insecure Direct Object References (IDOR) → Modify/View Sensitive Information (Iterable Object Identifiers) | Broken Access Control (BAC) → Other |
+| Web Cache Deception leaking authenticated account data or PII | Server Security Misconfiguration → Cache Deception | Sensitive Data Exposure → PII Leakage / Disclosure of Secrets → Non-Corporate User |
+| Password reset poisoning via Host header injection | Sensitive Data Exposure → Weak Password Reset Implementation → Token Leakage via Host Header Poisoning | Server Security Misconfiguration → Other |
+| Blind SSRF via webhook or document conversion service | Server-Side Request Forgery (SSRF) → External - DNS Query Only | Server-Side Request Forgery (SSRF) → External - Low impact |
+| Stored XSS in administrative portal leading to privilege elevation | Cross-Site Scripting (XSS) → Stored → Privileged User to Privilege Elevation | Cross-Site Scripting (XSS) → Stored → Non-Privileged User to Anyone |
+
+### 1.4 If no good VRT exists
+
+Pick `Server Security Misconfiguration → Other` or `Broken Access Control → Other` and **lead the description body with a "VRT mapping note"** explaining why the chosen node is the closest available match and what the bug actually is.
+
+---
+
+## 2. Manual Severity Override
+
+Bugcrowd's form lets you manually set Technical Severity *separate from the VRT default*. The form text itself states: *"A severity rating suggested by the VRT is not guaranteed to be the severity rating applied to your submission."*
+
+### 2.1 When to override
+
+Override the VRT default when:
+- The chained outcome is a higher severity than the standalone bug class (chain → ATO)
+- The VRT category is approximate and its default doesn't reflect the actual impact class
+- The program's own Focus Areas explicitly list this outcome at a higher severity than VRT's default
+- The data class exposed is more sensitive than the VRT's example uses (e.g., real-name PII vs. handle enumeration)
+
+### 2.2 How to override (form mechanics)
+
+1. Select the VRT that most accurately describes the bug (per §1)
+2. Note the auto-suggested severity (P4, P3, etc.)
+3. In the **Technical Severity** field, manually pick the severity you're requesting
+4. Add a **Severity Request** paragraph as the FIRST section of the description body (per §3)
+
+### 2.3 Don't over-claim
+
+P1 inflation is the fastest way to lose triager trust. Reserve P1 for ATO without interaction, RCE, mass PII exfiltration, fund theft, and similar Critical-bucket impacts. If the chain to P1 requires a separate stolen-cookie premise, file the standalone primitive at P3 and discuss the chain explicitly with cross-references (per §4).
+
+---
+
+## 3. Severity-Request Paragraph — Always First in the Body
+
+When the VRT default underrates impact, the FIRST section of the description body should be a severity-request paragraph. This is the first thing the triager reads and it pre-empts the auto-close that often happens when triagers see "P4" in the form.
+
+### 3.1 Template
+
+```markdown
+## Severity request — please review carefully before applying VRT default
+
+The closest VRT category for this finding is "[chosen VRT]," which Bugcrowd defaults to **P[N] ($X-$Y in [program]'s rubric)**. **I am requesting evaluation at P[M] [standalone | in chain with submission XXXX]** for the following reasons:
+
+1. **[Impact axis 1]** — [specific reason this finding exceeds the VRT default's example]
+2. **[Impact axis 2]** — [specific reason, often citing the program's own Focus Areas]
+3. **[Impact axis 3]** — [specific reason, often comparing to historical bounty payouts for the same data class]
+
+[Optional: one paragraph contrasting the VRT default's typical example with this finding's actual impact, e.g., "P4 = No Rate Limiting on Login Form" applies to ordinary login pages where brute force is bounded by lockout policies; this endpoint has neither lockout nor throttle.]
 ```
-Severity request: <P#>, VRT "<category> > <name>" (default <P#>).
-The default assumes <default assumption>. This report shows <measured fact>
-instead: <one sentence with the number, account pair, or transaction hash>.
-Impact is <asset amount or account class>, reproduced <N> times from a clean
-account, and step <X> is in the attached log at <line or timestamp>.
-Rated on that evidence the finding sits at <P#>, not <default>.
+
+### 3.2 Worked example pattern
+
+```markdown
+## Severity request — please review carefully before applying VRT default
+
+The closest VRT category for this finding is "No Rate Limiting on Form → Login," which Bugcrowd defaults to **P4 ($XX–$YY in this program's rubric)**. **I am requesting evaluation at P3 standalone, P2 in chain with submission XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX** for the following reasons:
+
+1. **[Endpoint] is a password-disclosure oracle, not a generic rate-limit gap.** The endpoint returns true/false for a supplied password — combined with cookie theft, it is the exact primitive an attacker uses to learn the victim's *durable* credential from a stolen *transient* session.
+2. **The chained outcome is "Account Takeover,"** explicitly listed under the program → Focus Areas → Critical (P1) examples. This finding is one of two independent links that make that chain work; the other is submission XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX.
+3. **The two findings have independent fix surfaces.** Per the program's "one fix = one bounty" rule they should be evaluated as two separate findings whose chain raises the joint severity.
+
+The "P4 = No Rate Limiting on Login Form" default applies to ordinary login pages where brute-force is bounded by lockout policies. This endpoint has neither lockout nor throttle, and the result of brute force is the *user's actual password* (not a session) — making the impact significantly higher than the default VRT severity assumes.
 ```
 
-Rules: one request, one paragraph, no hedging words. If the default P already matches the demonstrated impact, still state the VRT row and skip the escalation sentence. Never request P1 on a Critical+1 basis; request P1 only for full compromise, cross-tenant fund or PII exposure, or node-level DoS, which is what the VRT reserves P1 for.
+### 3.3 Tone guidelines
+
+- Open with *"Severity request — please review carefully before applying VRT default"* (literal phrase). Triagers recognize this and don't auto-close.
+- Use **bold** sparingly; one or two phrases per reason at most.
+- Never use "could potentially" or "may allow" — these are downgrade-bait.
+- Cite the program's own Focus Areas / accepted-impact list by exact name.
+- Cross-reference linked submissions by full submission ID (UUID format).
+
+---
+
+## 4. OOS-Clause Rebuttals — Templates
+
+Bugcrowd triagers sometimes auto-close findings by mapping them to an OOS clause without reading the report. Pre-empt this by including an **In-scope justification** section that quotes the OOS clause and explains why your finding doesn't fit it.
+
+### 4.1 "Rate limiting on non-authentication endpoints" rebuttal
+
+When the finding is on an authentication endpoint (login, password change, password verify, OTP verify, token validate):
+
+```markdown
+## In-scope justification
+
+The program OOS list excludes "Rate limiting or brute-force issues on **non-authentication** endpoints." `[endpoint name]` is the canonical authentication endpoint — it accepts a password/token/OTP and returns whether it matches the user's stored credential. By definition this is an authentication primitive. The OOS clause's "non-authentication" qualifier therefore does NOT apply.
+```
+
+### 4.2 "Debug information disclosure" rebuttal (for schema/introspection findings)
+
+When the finding involves schema disclosure that's actually a control bypass (e.g., GraphQL allowlist bypass exposing the mutation surface):
+
+```markdown
+## In-scope justification
+
+This is not a "debug information" finding. The [persisted-query allowlist | introspection gate | etc.] is acting as an authorization control on the [GraphQL surface | API tree | etc.]. The bypass converts that gate into a no-op — multiple [mutations | endpoints] become reachable that the official clients cannot invoke. The schema disclosure is incidental; the impact is **mutation-surface unlock**, not information leakage.
+```
+
+### 4.3 "User enumeration with low-risk information" rebuttal
+
+When the finding leaks more than just "this handle/email exists":
+
+```markdown
+## In-scope justification
+
+The program OOS list excludes "User Enumeration issues with **low-risk and insignificant** information being enumerated." The data leaked here is **neither low-risk nor insignificant**: it includes the matched user's [full real first name, last name, profile photo / SSN last 4 / phone number / etc.]. Real-[name | identity | etc.] knowledge is the same data class that gates the program's own [account-recovery flows / fraud-investigation interviews / support-call verification], which means this lookup directly defeats one of the program's own anti-fraud controls. This is PII disclosure, not handle enumeration.
+```
+
+### 4.4 "Theoretical issues / not exploitable" rebuttal
+
+When the finding's exploitability has been demonstrated end-to-end:
+
+```markdown
+## In-scope justification
+
+This finding is exploitable end-to-end as demonstrated in the PoC: [one-sentence summary of the proven exploitation path]. The PoC includes [N HTTP requests with redacted cookies | N screenshots | a sanitized HAR file | etc.] showing the attacker's session [reading victim data | changing victim credentials | etc.]. The OOS clause for "theoretical issues that are not exploitable, or can not be demonstrated as exploitable" does not apply.
+```
+
+### 4.5 If you don't have end-to-end proof
+
+If you only have an "API behavior" observation without a fully demonstrated exploitation path, the finding is theoretical. Don't file it. Capture the missing evidence (delivery confirmation, token-format inspection, cross-account victim data in response, etc.) and re-evaluate. Filing theoretical findings damages researcher reputation on the platform.
+
+---
+
+## 5. Chained Findings — Cross-Reference Strategy
+
+Many high-impact findings are chains of two or more standalone primitives (oracle + missing step-up = ATO). Bugcrowd's program rule: *"Submit one vulnerability per report. If multiple vulnerabilities must be chained to demonstrate impact, you may include them together, but please clearly explain the chain."*
+
+### 5.1 Filing strategy for chains
+
+1. **Identify the highest-severity chained outcome** (typically the one that maps to a P1/P2 example in the program's Focus Areas).
+2. **File the chain primitives FIRST** as separate reports — each at its standalone severity (typically P3/P4). A submission's UUID only exists *after* it is filed, so the primitives must exist before anything can reference them. Leave the cross-reference line in each primitive's body as a placeholder for now.
+3. **File the chain consumer** — the report whose body describes the full ATO/RCE/etc. impact at the chained severity (e.g., P1). Because the primitives already exist, fill in their real UUIDs in the consumer's "Chain partners" block (per §5.2).
+4. **Edit each primitive after filing the consumer** to backfill the consumer's UUID: *"Chain partner: submission [UUID] for the full impact narrative."* (The reference is bidirectional, so one report must be edited after the other is filed — Bugcrowd allows post-submission edits to the description body.)
+
+### 5.2 Cross-reference template
+
+In the chain consumer's body, near the top:
+
+```markdown
+## Chain partners (filed as separate reports)
+
+- **submission [UUID-1]** — [primitive 1: e.g., `me.verify_password` no rate limit]
+- **submission [UUID-2]** — [primitive 2: e.g., GraphQL APQ allowlist bypass]
+
+These primitives have independent fix surfaces and are filed separately per the program's "one fix = one bounty" rule. The chained impact described here requires both primitives to be exploited end-to-end.
+```
+
+In each primitive's body:
+
+```markdown
+## Chain context
+
+This finding is the [N]th of [M] independent primitives that together produce [impact, e.g., "permanent account takeover from a stolen session cookie"]. The full chain narrative and the chained severity (P1) are documented in submission [UUID]. This standalone report is at P3 reflecting the primitive's individual impact.
+```
+
+### 5.3 What NOT to do
+
+- Don't paste the entire chain narrative into every primitive's body. Cross-reference instead.
+- Don't claim each primitive is independently P1 — overclaiming damages credibility for all linked reports.
+- Don't ask for a single combined bounty for the chain. The program's "one fix = one bounty" rule means each independent fix surface is a separate bounty. Frame the chain as a severity-amplifier, not a merge request.
+
+---
+
+## 6. Target Selection — QA vs. Production
+
+Programs that scope both production and QA assets (e.g., `app.target.com` vs. `app-qa.target.com`) require careful target selection.
+
+### 6.1 Picking the right target dropdown entry
+
+| If you tested... | Pick this target | Why |
+|---|---|---|
+| Production app/API | The production target | Most accurate; signals the impact landed on real users |
+| QA app/API (per program rules for non-US researchers) | The QA target (e.g., `Sign In - (QA)`, `Enrollment - (QA)`) | Accurate per program rules; signals friendly tester |
+| QA but no specific QA target exists | Closest matching production target with a clear QA disclaimer in the body | Triager will reassign correctly if needed |
+| Cross-asset finding (multiple targets affected) | The asset where the bug originates / has the highest impact | Add list of other affected targets in the body |
+
+### 6.2 QA-disclaimer paragraph (when filing a QA-tested finding)
+
+```markdown
+## Notes for triagers
+
+- Tested in the QA environment ([qa-host]) per the program's instruction for non-US researchers / per the program's QA-testing scope.
+- Production may enforce additional controls that QA does not — please confirm whether the same resolver code path runs on production.
+- All testing limited to my own QA test account; no other accounts were interacted with.
+- Selected target: `[chosen-target]`. Selected VRT: `[chosen-VRT]`. Both selected as closest available matches; please reassign if more appropriate options exist.
+```
+
+---
+
+## 7. Researcher-Side Hygiene (Bugcrowd-specific)
+
+These are program-rule items that affect submission quality even though they're not part of the report body itself.
+
+### 7.1 Account email — Bugcrowdninja alias
+
+Most Bugcrowd-managed programs ask researchers to use their `@bugcrowdninja.com` alias as the account email on the target. This flags traffic as friendly-tester to the target's fraud team. Steps:
+
+1. Sign up for the target using your Bugcrowd alias (looks like `username@bugcrowdninja.com`)
+2. If you already have an account, update the email to the alias before testing
+3. If the program offers a contact path for multi-account testing, use that to coordinate additional aliased accounts (`alias+test1@bugcrowdninja.com`, etc.)
+4. Document the alias in the report's "Notes for triagers" section so the triager can correlate test traffic in their logs
+
+### 7.2 Account-state restoration after PoC
+
+After demonstrating any state-changing action (password change, email change, device removal, money transfer):
+
+1. Restore the account to its pre-PoC state immediately (e.g., revert the password to what it was)
+2. Document the restoration in the report — *"Account state was restored immediately after the PoC."*
+3. If restoration is impossible (e.g., a sent email cannot be unsent), document the residual state honestly
+
+### 7.3 Cookie / session rotation after submission
+
+After submitting any report that includes session-cookie-derived evidence:
+
+1. Log out and log back in to rotate the session cookie
+2. Any cookie value visible in screenshots / HARs you submitted is now dead
+3. Optionally, rotate the test-account password to a fresh value not used elsewhere — that way passwords visible in PoC screenshots are also dead
+
+### 7.4 If the test account gets locked
+
+1. Don't create a second account to bypass the lock — that looks like fraud
+2. Email the program-specific contact (if provided) with your Bugcrowd username and the report ID
+3. Wait for the program team to unblock you; testing during the lock period damages credibility
+
+---
+
+## 8. Submission-Order Strategy for Multi-Finding Engagements
+
+When you have multiple findings from a single engagement, the order matters.
+
+### 8.1 Recommended order
+
+1. **Chain primitives before their consumer.** A consumer references the primitives' report UUIDs, which only exist once the primitives are filed (see §5.1). File the best-evidenced primitive first to lock your timestamp, then the rest of the chain's primitives.
+2. **The chain consumer next** — fill in the real primitive UUIDs, then edit each primitive to backfill the consumer's UUID (Bugcrowd allows post-submission body edits).
+3. **Standalone P3 findings next.** Order by quality of evidence: best-evidenced first, riskier (OOS-adjacent) findings later.
+4. **OOS-risky findings last.** By the time these land, you've established a credible track record on this engagement.
+
+### 8.2 Tracking submission IDs
+
+Maintain a simple text file with each submission's UUID, severity, and one-line description. You'll reference these IDs across reports and during any subsequent triager dialogue.
+
+### 8.3 What to avoid
+
+- Don't file all findings in a single batch within minutes. Triagers see this as low-effort spam.
+- Don't file an OOS-risky finding before a clean P3 from the same engagement. The clean one establishes credibility; the risky one benefits from being read in that context.
+- Don't disclose any findings publicly until the program explicitly says it's OK. Bugcrowd's confidentiality applies to both unresolved AND resolved issues.
+
+---
+
+## 9. Pairing with Other Skills
+
+| For this question / task | Use this skill |
+|---|---|
+| "Should I report this finding at all?" | `triage-validation` (7-Question Gate) |
+| "What's the report body template for Bugcrowd?" | `report-writing` |
+| "What VRT do I pick?" | This skill (`bugcrowd-reporting`) §1 |
+| "How do I argue for higher severity?" | This skill §2-3 |
+| "How do I rebut an OOS objection?" | This skill §4 |
+| "How do I redact cookies / PII in screenshots?" | `evidence-hygiene` |
+| "Where do I find the payload for this exploitation step?" | `security-arsenal` |
+| "Where do I find recon probes for this asset class?" | `offensive-osint` |
+
+---
+
+## Notes on usage
+
+This skill is small and focused. It does NOT duplicate content from `report-writing` (per-platform templates, CVSS scoring, downgrade counters, 60-second pre-submit checklist) — load both skills together when filing a Bugcrowd report. The two skills' content composes naturally because their boundaries are clean: `report-writing` is the body templates, `bugcrowd-reporting` is the program-specific tactics layered on top.
+
+---
+
+## Related Skills & Chains
+
+- **`report-writing`** — Always load this skill alongside `bugcrowd-reporting`. Workflow primitive: `report-writing` provides the body skeleton; this skill layers VRT selection + severity-request paragraph + OOS-clause rebuttals on top of that skeleton.
+- **`triage-validation`** — When deciding if a Bugcrowd-bound finding will pass triage. Workflow primitive: 7Q gate runs first; only validated findings reach this skill for VRT mapping.
+- **`evidence-hygiene`** — When attaching screenshots / HARs to a Bugcrowd submission. Workflow primitive: Bugcrowd's private attachment system requires redacted evidence; route everything through `evidence-hygiene` before clicking attach.
+- **`security-arsenal`** — When the PoC step needs payloads cited verbatim. Workflow primitive: the "Steps to Reproduce" section in this skill's report bodies pulls exact payloads from `security-arsenal` so the triager can paste-and-run.
+- **`bb-methodology`** — When confirming engagement mode is bug-bounty (not red-team). Workflow primitive: PART 0 of `bb-methodology` answers "bug bounty?"; if yes AND the target is Bugcrowd, this skill becomes the reporting overlay.
 
 ## VRT quick map for the classes this operator actually files
 
@@ -41201,20 +41550,6 @@ Rules: one request, one paragraph, no hedging words. If the default P already ma
 | Race on a one-use coupon | Server Security Misconfiguration > Race Condition | Varies | Two 200s for one code plus final balance |
 | Missing cookie flags | Server Security Misconfiguration > Missing Secure or HTTPOnly Cookie Flag > Session Token | P4 | Only with a concrete XSS in the same account |
 | Exposed stack trace | Sensitive Data Exposure > Visible Detailed Error/Debug Page > Descriptive Stack Trace | P5 | Only if the trace names internal infra |
-
-## Out-of-scope rebuttal catalog
-
-Triagers raise the same five objections. Counter each with a fact, once, then stop arguing.
-
-| Objection | Counter that works |
-|---|---|
-| "Known issue / duplicate" | Public report or commit that fixes it; if the fix postdates the target, say so with the date |
-| "Best practice only" | The concrete consequence: who loses what, measured |
-| "No PoC / theoretical" | The request and response lines, the tx hash, or the failing assertion |
-| "Requires user interaction" | Count the interactions and name the victim class; interaction is not an automatic downgrade in the web2 VRT |
-| "Third-party component" | The program's own wrapper that misuses the component, with `file:line` |
-| "Works as intended" | The program's documented invariant that the code violates |
-| "Informational" | Only contest if a fund or account boundary is crossed; otherwise accept |
 
 ## Test-account discipline
 
@@ -41237,8 +41572,6 @@ Never submit from an account created before the engagement with real data, and n
 - A P5 that duplicates an existing P5 costs the same triage time as a P2 and earns nothing. Check the program's known-issues list before filing P4/P5.
 - Bugcrowd allows the triager to re-map the VRT downward after the fact. Keep the request paragraph factual so a re-map still reads as coherent.
 - Reward tables differ per program and per currency; read the live brief before promising a number in the report.
-
----
 
 ### evidence-hygiene
 

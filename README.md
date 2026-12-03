@@ -2,7 +2,7 @@
 
 Kumpulan skill untuk perburuan bug, audit smart contract, validasi PoC, dan pelaporan. Disusun dari library skill Hermes dan disinkronkan ulang.
 
-**163 skill**, **541 file**. File pendukung (references, scripts, templates) ikut disalin.
+**163 skill**, **535 file**. File pendukung (references, scripts, templates) ikut disalin.
 
 ## Struktur
 

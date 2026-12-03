@@ -1,7 +1,7 @@
 ---
 name: redteam-mindset
 description: "Use to hold coverage: breadth vs depth, no early stop."
-version: 1.0.0
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 metadata:
@@ -13,6 +13,11 @@ metadata:
 # Red-team mindset: coverage discipline
 
 Owns the coverage axis. `finding-validation-gate` kills individual findings; this file decides what happens to the engagement after a kill. Load it whenever a test class comes back empty, when the session feels finished, or before reporting a negative verdict.
+
+## Dua lapisan
+
+- **File ini**: disiplin cakupan untuk audit on-chain (EVM, Solana, Sui, Starknet), ledger per kelas, kill versus park, dan wording verdict negatif.
+- **`references/external-redteam-engagement.md`**: conduct engagement red team eksternal (batas otorisasi, data-minimization, observasi IR, jurnal, kondisi berhenti). Muat file itu saat scope-nya "red team" jaringan, bukan bug bounty kode.
 
 ## When to Use
 

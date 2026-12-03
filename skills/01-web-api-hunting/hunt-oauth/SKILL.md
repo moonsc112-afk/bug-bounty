@@ -91,6 +91,39 @@ intent://
    - Try parameter pollution: `redirect_uri=https://legit.com&redirect_uri=https://evil.com`
    - Try encoded characters: `%2F`, `%40`, `%23` to confuse parsers
 
+   **Pre-auth matrix (no account needed).** The authorize endpoint decides before
+   any login, so the whole parameter surface can be mapped unauthenticated. The
+   oracle is the redirect it issues: a REJECTED request 302s to the REGISTERED
+   redirect_uri with `error=invalid_request`, while an ACCEPTED one 302s to the
+   login page. Read `Location` with redirects off and compare.
+
+   - Recover the real `client_id` and `redirect_uri` from the app bundle instead
+     of guessing: grep the JS for `clientId:"`, `loginRedirectUri:` and the auth
+     base URL. Page config is often base64 in `window.__env`, so decode it. If
+     the endpoints are not in the main bundles, parse the webpack runtime's chunk
+     map (`.u=H=>...`) and fetch chunks until the auth module appears; the login
+     UI can live in a lazily loaded chunk that also names the auth API paths.
+   - The authorize request frequently loads in a hidden iframe rather than a
+     top-level navigation. Hook the iframe `src` setter (or read `iframe.src`)
+     after triggering the login button; waiting for a URL change captures
+     nothing.
+   - Send one mutation per request: host suffix, subdomain, userinfo, semicolon,
+     backslash, trailing dot, traversal (plain and percent-encoded), query
+     append, fragment, scheme downgrade, prefix truncation,
+     `response_type=token|id_token|code token`, `response_mode=form_post`,
+     `prompt=none`.
+   - Send `redirect_uri` twice, once valid and once attacker-controlled, in BOTH
+     orders. Asymmetric acceptance (valid-first accepted, evil-first rejected)
+     is a parser differential, but it is a LEAD, not ATO: the code is delivered
+     only after login, so write "an authenticated run is needed to confirm which
+     URI receives the code" instead of claiming account takeover.
+   - `code_challenge_method=plain` or a short `code_challenge` being accepted
+     weakens the server but is not exploitable when the client always sends
+     S256: the attacker cannot change the challenge the client computes. Do not
+     report it alone.
+   - A 64-byte opaque `?a=` blob on the login redirect is encrypted state; do not
+     burn time trying to decode it.
+
 4. **Test `state` parameter (CSRF)**
    - Remove `state` entirely — does the flow complete?
    - Reuse a fixed `state` value across sessions
@@ -167,6 +200,37 @@ on an OAuth protocol weakness, use this order:
     - Run Gate 0 check before reporting
 
 ---
+
+## OIDC issuer internals: verifier wiring and single-use state
+
+When the target is the issuer itself, not a relying party, read the verifier
+constructors and the session store before probing parameters. Two defects recur
+and are provable without a live victim.
+
+**DPoP/nonce replay.** Nimbus `DPoPTokenRequestVerifier` and
+`DPoPProtectedResourceRequestVerifier` take a `SingleUseChecker`; passing `null`
+disables jti replay detection. Grep the issuer for the constructor call and for
+`new DPoPIssuer(...)` followed by a null last argument. Prove it with two calls
+using the same proof and nonce: with null the second passes, with an in-memory
+checker it fails "The jti was already used ...". Rotating the nonce on success
+does not replace the jti check for a proof replayed before rotation.
+
+**Authorization-code single use.** A code is single-use only if load, state
+check and save are atomic. Read the session entity for `@Version` and the
+adapter's save path: a read-modify-write adapter with no optimistic lock lets
+two concurrent token requests both read the expected state and both mint a token
+set. Prove it at SQL level first: two transactions read the state, sleep, then
+update without a state predicate; both report one row updated. Add
+`SELECT ... FOR UPDATE` and a `WHERE state = expected` predicate; the second
+transaction then reads the new state and updates zero rows. Treat a duplicate
+token set as a replay finding, not as account takeover.
+
+**Trust-anchor flags.** `allowSelfSigned` usually bypasses only the explicit
+self-signed rejection; it does not add the presented certificate as a trust
+anchor. Test with two self-signed certs: the attacker cert against the
+configured anchor must fail "Path does not chain with any of the trust
+anchors", while the anchor against itself passes. Do not report a trust bypass
+from the flag alone.
 
 ## Payload & Detection Patterns
 
@@ -455,9 +519,9 @@ A server-side prefix-match flaw on `redirect_uri` is **necessary but not suffici
 
 ## Related Skills & Chains
 
-- **Subdomain takeover chain, `hunt-subdomain` not installed** : The single highest-impact OAuth chain. For discovery use `web-api-bounty-hunt` and `bugbounty-target-selection`. Chain primitive: OAuth `redirect_uri` validator accepts any `*.target.com` subdomain + recon reveals `dev-staging.target.com` CNAMEs to a deprovisioned Heroku/S3/Azure app → claim the dangling subdomain → host an OAuth callback receiver there → craft `/oauth/authorize?redirect_uri=https://dev-staging.target.com/cb` → victim clicks → auth code lands on attacker-claimed subdomain → exchange for token → ATO. The redirect_uri whitelist passed because the subdomain is "legitimately" under target.com control.
-- **Account takeover, `hunt-ato` not installed** : OAuth state-CSRF is the textbook ATO-via-account-linking primitive. Use `triage-validation` for the severity gate. Chain primitive: `state` parameter absent or not session-bound + victim is already logged into target.com + attacker initiates OAuth flow from their own account, captures `code` before exchange + crafts callback URL with attacker's code → forces victim to visit → victim's target.com session is now linked to attacker's Google/Facebook identity → attacker logs in via Google → owns victim's account.
-- **AI agent OAuth, `hunt-llm-ai` not installed** : Modern OAuth flows for AI agents (ChatGPT plugins, Claude MCP servers, agentic copilots) reuse OAuth 2.1 + PKCE. Use `agent-mcp-codebase-audit` and `web-api-bounty-hunt`. Chain primitive: agentic AI accepts `redirect_uri` from indirect prompt-injection in a document → model crafts OAuth authorize URL with attacker callback → user clicks "approve" thinking it's the agent's own flow → tokens exfiltrated via tool-use to attacker domain.
-- **SAML XSW chain, `hunt-saml` not installed** : When OAuth is layered atop a SAML IdP, the IdP-level XSW becomes the OAuth ATO path. Use this skill's OAuth section plus `web-api-authz-matrix`. Chain primitive: SAML SP that issues OAuth tokens after assertion-validation + XSW attack on the assertion alters `NameID` to admin user → SP issues OAuth token bearing admin identity → OAuth-scoped APIs grant admin access.
+- **Subdomain takeover chain, `hunt-subdomain`** : The single highest-impact OAuth chain. For discovery use `web-api-bounty-hunt` and `bugbounty-target-selection`. Chain primitive: OAuth `redirect_uri` validator accepts any `*.target.com` subdomain + recon reveals `dev-staging.target.com` CNAMEs to a deprovisioned Heroku/S3/Azure app → claim the dangling subdomain → host an OAuth callback receiver there → craft `/oauth/authorize?redirect_uri=https://dev-staging.target.com/cb` → victim clicks → auth code lands on attacker-claimed subdomain → exchange for token → ATO. The redirect_uri whitelist passed because the subdomain is "legitimately" under target.com control.
+- **Account takeover, `hunt-ato`** : OAuth state-CSRF is the textbook ATO-via-account-linking primitive. Use `triage-validation` for the severity gate. Chain primitive: `state` parameter absent or not session-bound + victim is already logged into target.com + attacker initiates OAuth flow from their own account, captures `code` before exchange + crafts callback URL with attacker's code → forces victim to visit → victim's target.com session is now linked to attacker's Google/Facebook identity → attacker logs in via Google → owns victim's account.
+- **AI agent OAuth, `hunt-llm-ai`** : Modern OAuth flows for AI agents (ChatGPT plugins, Claude MCP servers, agentic copilots) reuse OAuth 2.1 + PKCE. Use `agent-mcp-codebase-audit` and `web-api-bounty-hunt`. Chain primitive: agentic AI accepts `redirect_uri` from indirect prompt-injection in a document → model crafts OAuth authorize URL with attacker callback → user clicks "approve" thinking it's the agent's own flow → tokens exfiltrated via tool-use to attacker domain.
+- **SAML XSW chain, `hunt-saml`** : When OAuth is layered atop a SAML IdP, the IdP-level XSW becomes the OAuth ATO path. Use this skill's OAuth section plus `web-api-authz-matrix`. Chain primitive: SAML SP that issues OAuth tokens after assertion-validation + XSW attack on the assertion alters `NameID` to admin user → SP issues OAuth token bearing admin identity → OAuth-scoped APIs grant admin access.
 - **`security-arsenal`** — Pull the OAuth `redirect_uri` Bypass Table (host-confusion `legit.com@evil.com`, `legit.com.evil.com`, path-traversal, parameter pollution, encoded-slash `%2F`, fragment-injection `#legit.com`) and the open-redirect chain catalog when exact-match validation forces you to find an open-redirect on the whitelisted domain first.
 - **`triage-validation`** — Run the Pre-Severity Gate before claiming Critical on an OAuth "open redirect" that doesn't actually leak a token (only the `state` param, or the callback page doesn't include credentials in URL). State-only leakage is Low; token/code leakage with successful exchange demonstration is Critical. The exchange-the-code step is non-negotiable.

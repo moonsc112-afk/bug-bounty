@@ -394,7 +394,7 @@ XSS as a standalone finding gets paid at Low-Medium on mature programs. Real pay
 - **B.** Find a CSRF-vulnerable endpoint that mutates that field (no anti-CSRF token, or `text/plain` enctype bypass).
 - **C.** Craft attacker-hosted page that submits the CSRF form setting `bio` to the XSS payload. Victim visits attacker page → CSRF fires → victim's profile updated → victim's next visit to their own profile executes attacker JS.
 - **Impact:** Self-XSS that "doesn't pay" becomes ATO. The payload runs in the victim's authenticated session — extract cookie, force email change via XHR, password reset → full ATO.
-- **Real shape:** Multiple H1 disclosures 2019-2023 across social platforms. `hunt-csrf` is not installed; for the CSRF mutation step use `hunt-oauth` on auth flows and `triage-validation` for the severity gate.
+- **Real shape:** Multiple H1 disclosures 2019-2023 across social platforms. `hunt-csrf`; for the CSRF mutation step use `hunt-oauth` on auth flows and `triage-validation` for the severity gate.
 
 ### Chain 3 — DOM XSS on /signin or /oauth Callback → Fragment Token Capture → ATO
 
@@ -410,7 +410,7 @@ XSS as a standalone finding gets paid at Low-Medium on mature programs. Real pay
 - **B.** CSP frequently applies to HTML responses but NOT to `image/svg+xml` responses. The SVG executes JS in the context of whichever origin serves it.
 - **C.** If the SVG is served same-origin (common when uploads go to `target.com/uploads/<sha>.svg`), the executing JS has full session-cookie access and can call any same-origin API.
 - **Impact:** Stored XSS on the trusted origin without going through any reflected/stored content vector — bypasses CSP entirely; pulls session cookies, calls password-change endpoints, ATO.
-- **Real shape:** Multiple disclosed cases across SaaS uploaders. `hunt-file-upload` is not installed; the SVG section is in this skill. For XXE use `hunt-api-misconfig` or `hunt-ssrf` (Zivver/Lab45 SVG-upload chains).
+- **Real shape:** Multiple disclosed cases across SaaS uploaders. `hunt-file-upload`; the SVG section is in this skill. For XXE use `hunt-api-misconfig` or `hunt-ssrf` (Zivver/Lab45 SVG-upload chains).
 
 ### Chain 5 — postMessage XSS + Origin Check Bypass → Cross-Origin Token Exfil → ATO
 
@@ -434,17 +434,17 @@ When you confirm XSS at A, immediately ask: what state-changing endpoint or toke
 
 Cross-references:
 - `hunt-cache-poison` : Chain 1, installed
-- Chain 2: `hunt-csrf` not installed; fallback `hunt-oauth` and `triage-validation`
+- Chain 2: `hunt-csrf`, plus `hunt-oauth` and `triage-validation`
 - `hunt-oauth` : Chains 3 and 5, installed
-- Chain 4: `hunt-file-upload` not installed, SVG section is in this skill. `hunt-xxe` not installed; fallback `hunt-api-misconfig` or `hunt-ssrf`
-- Chains 2 through 5 terminal impact: `hunt-ato` not installed; fallback `hunt-oauth` and `triage-validation`
+- Chain 4: `hunt-file-upload` (SVG section also in this skill), `hunt-xxe`; also `hunt-api-misconfig` or `hunt-ssrf`
+- Chains 2 through 5 terminal impact: `hunt-ato`, via `hunt-oauth` and `triage-validation`
 
 ---
 
 ## Related Skills & Chains
 
 - **`hunt-cache-poison`** — Reflected XSS becomes stored-equivalent at CDN scale when the vulnerable parameter is unkeyed. Chain primitive: `X-Forwarded-Host: attacker.com` poisons a cached response whose `<script src=...>` now points at attacker.com → every CDN-edge visitor executes attacker JS without any per-victim interaction.
-- **CSRF chain, `hunt-csrf` not installed** : XSS on origin auto-defeats SameSite=Lax and same-origin checks for state-changing endpoints. Chain primitive: stored XSS in profile bio → fetch(`/settings/email`, {method:'POST', body:'email=attacker@evil'}) executes with victim's cookies and origin → silent email takeover → password reset → full ATO without the victim ever leaving the page. Use `hunt-oauth` for the auth-flow steps and `triage-validation` for the severity gate.
-- **Request smuggling, `hunt-http-smuggling` not installed** : no installed skill covers this chain. Treat it as an unverified lead only; the nearest installed neighbours are `hunt-cache-poison` for unkeyed request differentials and `hunt-websocket` for protocol-level behaviour, neither validates a smuggling payload.
-- **Payload bank, `security-arsenal` not installed** : this skill already carries the SVG+style, math+style mXSS and CSP-bypass examples. For the always-rejected list use `triage-validation` and the checklist at `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
+- **CSRF chain, `hunt-csrf`** : XSS on origin auto-defeats SameSite=Lax and same-origin checks for state-changing endpoints. Chain primitive: stored XSS in profile bio → fetch(`/settings/email`, {method:'POST', body:'email=attacker@evil'}) executes with victim's cookies and origin → silent email takeover → password reset → full ATO without the victim ever leaving the page. Use `hunt-oauth` for the auth-flow steps and `triage-validation` for the severity gate.
+- **Request smuggling, `hunt-http-smuggling`** : Treat it as a separate chain; the nearest relatives are `hunt-cache-poison` for unkeyed request differentials and `hunt-websocket` for protocol-level behaviour, neither validates a smuggling payload.
+- **Payload bank, `security-arsenal`** : this skill already carries the SVG+style, math+style mXSS and CSP-bypass examples. For the always-rejected list use `triage-validation` and the checklist at `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
 - **`triage-validation`** — Run the Pre-Severity Gate before claiming Critical on stored XSS that only fires in the attacker's own session, or before claiming reflected XSS where the canary appears HTML-encoded (`&lt;`) in the response body — those are the two most common downgrade-to-N/A traps.

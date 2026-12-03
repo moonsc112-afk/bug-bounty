@@ -34,3 +34,18 @@ This is a shortcut for accounts you control. Never apply it to a victim account.
 - Prefer CDP `DOMStorage.getDOMStorageItems` / `DOMStorage.setDOMStorageItem` on
   `securityOrigin=https://discord.com` over page-context localStorage for reading
   or restoring web tokens; it does not depend on page-context storage access.
+
+## Multiple tabs and synthetic clicks
+
+- Page-context evaluation runs in the browser's ACTIVE tab, not the tab you last
+  opened. With several tabs live, list `Target.getTargets`, pick the page by URL,
+  and pass its session id to every `Runtime.evaluate` and
+  `Input.dispatchMouseEvent`; otherwise hooks land in the wrong page and the
+  captured request list stays empty while the page looks correct.
+- A React/Vue button can open its modal on a real pointer sequence but ignore
+  `element.click()`. Read the button's `getBoundingClientRect()` centre and
+  dispatch `mousePressed` then `mouseReleased` through CDP at those coordinates.
+- A cookie-consent overlay intercepts header clicks even when it looks clear of
+  the button. Check `document.elementFromPoint(x, y)` before clicking; when it
+  returns the consent container, dismiss the banner first, then re-read the
+  button's rectangle because the layout shifts.
