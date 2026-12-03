@@ -105,12 +105,12 @@
 - [`auction-curve-live-verification`](#03-web3-smart-contract-auction-curve-live-verification) - Use when auditing live EVM Dutch auctions via archive RPC.
 - [`bug-bounty-harness-engineering`](#03-web3-smart-contract-bug-bounty-harness-engineering) - Use when building a bug bounty harness and ground-truth lab.
 - [`damn-vulnerable-defi-pocs`](#03-web3-smart-contract-damn-vulnerable-defi-pocs) - Use when solving DVDF v4 challenges with Foundry PoCs.
-- [`defi-attack-patterns`](#03-web3-smart-contract-defi-attack-patterns) - >- DeFi attack pattern playbook. Use when analyzing flash loan attacks, price oracle manipulation, MEV sandwich attacks, governance exploits, bridge vulnerabilities, and token standard edge cases in decentralized finance protocols.
+- [`defi-attack-patterns`](#03-web3-smart-contract-defi-attack-patterns) - DeFi attack pattern playbook. Use when analyzing flash loan attacks, price oracle manipulation, MEV sandwich attacks, governance exploits, bridge vulnerabilities, and token standard edge cases in decentralized finance protocols.
 - [`evm-proxy-liveness-gate`](#03-web3-smart-contract-evm-proxy-liveness-gate) - Use when a finding needs a live proxy. Prove liveness.
 - [`fluid-liquidity-audit`](#03-web3-smart-contract-fluid-liquidity-audit) - Use when auditing Fluid/Instadapp live code or new scope.
 - [`hyperbridge-bounty-audit`](#03-web3-smart-contract-hyperbridge-bounty-audit) - Use when auditing Hyperbridge/ISMP cross-chain code.
 - [`relay-protocol-audit`](#03-web3-smart-contract-relay-protocol-audit) - Use when auditing Relay Protocol bounties: map, seams.
-- [`smart-contract-vulnerabilities`](#03-web3-smart-contract-smart-contract-vulnerabilities) - >- Smart contract vulnerability playbook. Use when auditing Solidity/EVM contracts for reentrancy, integer overflow, access control, delegatecall, flash loan, signature replay, and MEV-related attack patterns.
+- [`smart-contract-vulnerabilities`](#03-web3-smart-contract-smart-contract-vulnerabilities) - Smart contract vulnerability playbook. Use when auditing Solidity/EVM contracts for reentrancy, integer overflow, access control, delegatecall, flash loan, signature replay, and MEV-related attack patterns.
 - [`onchain-tx-forensics`](#03-web3-smart-contract-onchain-tx-forensics) - Use when a tx reverts: replay, read trace, map to bug.
 - [`clementine-bridge-audit`](#03-web3-smart-contract-clementine-bridge-audit) - Use when auditing Clementine/Citrea bridge, CLI, or node.
 - [`near-bounty-audit`](#03-web3-smart-contract-near-bounty-audit) - Use when auditing NEAR/Rust bounty targets. Verify bytecode.
@@ -458,6 +458,8 @@ Tools: `kiterunner` natively eats OpenAPI; `sj` (Swagger Jacker), `apidetector`,
 - **Subdomain takeover, `hunt-subdomain`** : CORS regex with wildcard subdomain trusts a takeoverable host. For discovery use `web-api-bounty-hunt`; the CORS section is in this skill. Chain primitive: CORS allowlist `*.target.com` + subdomain takeover → attacker-controlled origin reads credentialed API responses.
 - **Payload bank, `security-arsenal`** : the JWT Attack Payloads section (alg=none, kid path traversal, JWK injection, embedded JWK) and the Mass-Assignment Field Wordlist (`is_admin`, `role`, `verified`, `permissions`, `org_id`, `tenant_id`) are in this skill. Also use `triage-validation` and `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
 - **`triage-validation`** — Apply the Server-Policy-vs-State gate: a permissive CORS header alone is informational; demonstrate actual cross-origin credentialed read of sensitive data before reporting.
+
+---
 
 ### hunt-aspnet
 
@@ -1867,6 +1869,8 @@ The following real, verified bug-bounty / coordinated-disclosure cases extend th
 - **`security-arsenal`** — Load the Business-Logic Probe Checklist (negative quantity, decimal overflow, currency swap, step-skip via direct URL nav, state-machine reverse) and the Always-Rejected list to avoid filing self-inflicted bugs.
 - **`triage-validation`** — Apply the 7-Question Gate (especially Q4 "Is this exploitable by an outside attacker without unrealistic preconditions?"): logic bugs need a concrete dollar/PII/state impact, not just "the flow looks weird".
 
+---
+
 ### hunt-cache-poison
 
 *Sumber: `skills/01-web-api-hunting/hunt-cache-poison/SKILL.md`*
@@ -2213,6 +2217,8 @@ The following real, verified bug-bounty / coordinated-disclosure cases extend th
 - **Auth bypass, `hunt-auth-bypass`** : Web Cache Deception turns authenticated pages into publicly-cached responses, leaking session-bound content to unauthenticated attackers. Use `hunt-oauth` for the ATO step and `triage-validation` for the severity gate. Chain primitive: `/account/profile.css` served as authenticated HTML, cached as static asset → attacker fetches same URL without auth and reads victim's email/tokens → session cookies in body → full ATO.
 - **Wordlist, `security-arsenal`** : the unkeyed-header wordlist (`X-Forwarded-Host`, `X-Host`, `X-Forwarded-Server`, `X-HTTP-Host-Override`, `Forwarded`, `X-Original-URL`) and the WCD path-extension list (`.css`, `.js`, `.jpg`, `.ico`, `;.css`, `%2e%2ecss`) are in this skill. Also use `triage-validation` and `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
 - **`triage-validation`** — Run the Pre-Severity Gate before claiming Critical: the poisoned response MUST be reproducible from a separate IP/incognito without your poison headers. If only your own browser sees the effect, it's a self-cache and N/A.
+
+---
 
 ### hunt-captcha-bypass
 
@@ -5265,6 +5271,8 @@ The following real, verified bug-bounty / coordinated-disclosure cases extend th
 - **`security-arsenal`** — Load the GraphQL Payload Pack: introspection query, schema-suggestion error probe, alias amplification template, depth-bomb DoS payload, batch-attack template.
 - **`triage-validation`** — Apply the Body-Diff Rule: introspection alone is informational; require a concrete cross-tenant read or mutation-with-impact PoC before submitting.
 
+---
+
 ### hunt-grpc
 
 *Sumber: `skills/01-web-api-hunting/hunt-grpc/SKILL.md`*
@@ -6525,6 +6533,8 @@ A 200 that returns only your own data, or a 401, is not proof.
   user data (e.g. other users' emails) in the response.
 - `alg:none` rejected (401) just means that flaw is patched — try key confusion
   before concluding the app is safe.
+
+---
 
 ### hunt-k8s
 
@@ -9772,6 +9782,8 @@ A server-side prefix-match flaw on `redirect_uri` is **necessary but not suffici
 - **SAML XSW chain, `hunt-saml`** : When OAuth is layered atop a SAML IdP, the IdP-level XSW becomes the OAuth ATO path. Use this skill's OAuth section plus `web-api-authz-matrix`. Chain primitive: SAML SP that issues OAuth tokens after assertion-validation + XSW attack on the assertion alters `NameID` to admin user → SP issues OAuth token bearing admin identity → OAuth-scoped APIs grant admin access.
 - **`security-arsenal`** — Pull the OAuth `redirect_uri` Bypass Table (host-confusion `legit.com@evil.com`, `legit.com.evil.com`, path-traversal, parameter pollution, encoded-slash `%2F`, fragment-injection `#legit.com`) and the open-redirect chain catalog when exact-match validation forces you to find an open-redirect on the whitelisted domain first.
 - **`triage-validation`** — Run the Pre-Severity Gate before claiming Critical on an OAuth "open redirect" that doesn't actually leak a token (only the `state` param, or the callback page doesn't include credentials in URL). State-only leakage is Low; token/code leakage with successful exchange demonstration is Critical. The exchange-the-code step is non-negotiable.
+
+---
 
 ### hunt-open-redirect
 
@@ -13207,6 +13219,8 @@ The following real, verified bug-bounty / CVE / coordinated-disclosure cases ext
 - **`security-arsenal`** — Reach for the SQLi payload tree (WAF-bypass union variants `/**/UnIoN/**/SeLeCt/**/`, MSSQL `WAITFOR DELAY '0:0:10'`, MySQL `SLEEP(10)`, Postgres `pg_sleep(10)`, Oracle `DBMS_PIPE.RECEIVE_MESSAGE`, NoSQLi `{"$ne": null}` / `{"$where": "sleep(5000)"}`, second-order via stored-then-rendered fields).
 - **`triage-validation`** — Apply the Reproducibility Gate before reporting. A 200ms delta on a sleep-10 payload is noise, not blind SQLi. Require statistical evidence (5 trials at 0s vs 5 trials at 10s, non-overlapping confidence intervals) or an OOB DNS callback with a unique marker. The hunt-sqli internal sentinel/baseline pattern exists for exactly this.
 
+---
+
 ### hunt-ssrf
 
 *Sumber: `skills/01-web-api-hunting/hunt-ssrf/SKILL.md`*
@@ -13720,6 +13734,8 @@ The following real, verified bug-bounty / coordinated-disclosure cases extend th
 - **Cloud misconfig, `hunt-cloud-misconfig`** : Internal-only buckets/APIs become reachable through SSRF egress. Use this skill for the SSRF half and `web-api-bounty-hunt` for the cloud surface. Chain primitive: SSRF + DNS rebinding → SSRF-protected-endpoint bypass → internal /admin or private S3 bucket read.
 - **`security-arsenal`** — Load the SSRF IP Bypass Table (11 techniques: decimal IP, IPv6 mapped, octal, suffix dot, DNS rebinding, redirect chain, etc.) before testing filters.
 - **`triage-validation`** — Apply the OOB-Or-It-Didn't-Happen gate: every blind SSRF claim requires a Burp Collaborator hit with a unique marker before report submission.
+
+---
 
 ### hunt-ssti
 
@@ -14819,6 +14835,8 @@ brew install websocat                # alt client; supports text/binary + autore
 - Financial message tampering (server-confirmed): **Critical**
 - Namespace/room subscription bypass (cross-tenant): **High**
 
+---
+
 ### hunt-xss
 
 *Sumber: `skills/01-web-api-hunting/hunt-xss/SKILL.md`*
@@ -15268,6 +15286,8 @@ Cross-references:
 - **Request smuggling, `hunt-http-smuggling`** : Treat it as a separate chain; the nearest relatives are `hunt-cache-poison` for unkeyed request differentials and `hunt-websocket` for protocol-level behaviour, neither validates a smuggling payload.
 - **Payload bank, `security-arsenal`** : this skill already carries the SVG+style, math+style mXSS and CSP-bypass examples. For the always-rejected list use `triage-validation` and the checklist at `C:/Users/TUF-GAMING/AppData/Local/hermes/checklists/web-api-checklist.md`.
 - **`triage-validation`** — Run the Pre-Severity Gate before claiming Critical on stored XSS that only fires in the attacker's own session, or before claiming reflected XSS where the canary appears HTML-encoded (`&lt;`) in the response body — those are the two most common downgrade-to-N/A traps.
+
+---
 
 ### hunt-xxe
 
@@ -31950,7 +31970,7 @@ Verifier decision table and required evidence: `references/verifier-modes.md`.
 
 *Sumber: `skills/03-web3-smart-contract/defi-attack-patterns/SKILL.md`*
 
-> >- DeFi attack pattern playbook. Use when analyzing flash loan attacks, price oracle manipulation, MEV sandwich attacks, governance exploits, bridge vulnerabilities, and token standard edge cases in decentralized finance protocols.
+> DeFi attack pattern playbook. Use when analyzing flash loan attacks, price oracle manipulation, MEV sandwich attacks, governance exploits, bridge vulnerabilities, and token standard edge cases in decentralized finance protocols.
 
 # SKILL: DeFi Attack Patterns — Expert Attack Playbook
 
@@ -32713,7 +32733,7 @@ curl -s "https://explorer.chain.relay.link/api?module=contract&action=getsourcec
 
 *Sumber: `skills/03-web3-smart-contract/smart-contract-vulnerabilities/SKILL.md`*
 
-> >- Smart contract vulnerability playbook. Use when auditing Solidity/EVM contracts for reentrancy, integer overflow, access control, delegatecall, flash loan, signature replay, and MEV-related attack patterns.
+> Smart contract vulnerability playbook. Use when auditing Solidity/EVM contracts for reentrancy, integer overflow, access control, delegatecall, flash loan, signature replay, and MEV-related attack patterns.
 
 # SKILL: Smart Contract Vulnerabilities — Expert Attack Playbook
 
@@ -39611,6 +39631,8 @@ After a negative verdict, inventory the same release for in-scope components on 
 - Recording a failing fuzz test as a protocol finding before tracing the revert. Insufficient token balance, a cap already filled by setUp, or a prank consumed by contract creation is harness debt: fix the fixture, rerun, and only then interpret the result.
 - Declaring a route closed on a missing private key or credential before checking whether the harness can substitute the actor and re-derive its dependent accounts. The blocker is usually a fixture gap, not a capability limit: try substitution first, then park only if a program-level constraint still binds. Telling the operator a route is impossible before that check invites the correction that it was possible all along.
 
+---
+
 ### security-audit
 
 *Sumber: `skills/04-security-auditing/security-audit/SKILL.md`*
@@ -41572,6 +41594,8 @@ Never submit from an account created before the engagement with real data, and n
 - A P5 that duplicates an existing P5 costs the same triage time as a P2 and earns nothing. Check the program's known-issues list before filing P4/P5.
 - Bugcrowd allows the triager to re-map the VRT downward after the fact. Keep the request paragraph factual so a re-map still reads as coherent.
 - Reward tables differ per program and per currency; read the live brief before promising a number in the report.
+
+---
 
 ### evidence-hygiene
 

@@ -3,6 +3,16 @@
   "files": 535,
   "skills": [
     {
+      "name": "deserialization-hunt",
+      "cat": "01-web-api-hunting",
+      "source": "live"
+    },
+    {
+      "name": "dom-clobbering-hunt",
+      "cat": "01-web-api-hunting",
+      "source": "live"
+    },
+    {
       "name": "hunt-api-misconfig",
       "cat": "01-web-api-hunting",
       "source": "live"
@@ -338,6 +348,11 @@
       "source": "live"
     },
     {
+      "name": "hackenproof-scope-watch",
+      "cat": "02-recon-targeting",
+      "source": "live"
+    },
+    {
       "name": "new-feature-bug-hunt",
       "cat": "02-recon-targeting",
       "source": "live"
@@ -356,6 +371,11 @@
       "name": "osint-methodology",
       "cat": "02-recon-targeting",
       "source": "cache"
+    },
+    {
+      "name": "scoped-technical-brief",
+      "cat": "02-recon-targeting",
+      "source": "live"
     },
     {
       "name": "security-arsenal",
@@ -388,7 +408,47 @@
       "source": "live"
     },
     {
+      "name": "auction-curve-live-verification",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "bug-bounty-harness-engineering",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "clementine-bridge-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "consensus-divergence-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "damn-vulnerable-defi-pocs",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "defi-attack-patterns",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "defi-audit-reports",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
       "name": "defi-bounty-predive",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "defi-poc-search",
       "cat": "03-web3-smart-contract",
       "source": "live"
     },
@@ -403,7 +463,27 @@
       "source": "live"
     },
     {
+      "name": "evm-proxy-liveness-gate",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "fluid-liquidity-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
       "name": "foundry-audit-harness",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "go-reward-indexer-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "hyperbridge-bounty-audit",
       "cat": "03-web3-smart-contract",
       "source": "live"
     },
@@ -413,7 +493,32 @@
       "source": "live"
     },
     {
+      "name": "near-bounty-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "onchain-tx-forensics",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "relay-protocol-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "smart-contract-vulnerabilities",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
       "name": "solana-bounty-onchain-poc",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "solana-dapp-scope-map",
       "cat": "03-web3-smart-contract",
       "source": "live"
     },
@@ -423,7 +528,22 @@
       "source": "live"
     },
     {
+      "name": "starknet-cairo-bounty-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "sui-deployed-package-audit",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
       "name": "vyper-solidity-bounty-hunt",
+      "cat": "03-web3-smart-contract",
+      "source": "live"
+    },
+    {
+      "name": "wallet-sdk-security-audit",
       "cat": "03-web3-smart-contract",
       "source": "live"
     },
@@ -508,9 +628,24 @@
       "source": "cache"
     },
     {
+      "name": "msrc-oss-bounty-maf",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "native-code-vuln-reproduction",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
       "name": "okta-attack",
       "cat": "04-security-auditing",
       "source": "cache"
+    },
+    {
+      "name": "op-devstack-interop-harness",
+      "cat": "04-security-auditing",
+      "source": "live"
     },
     {
       "name": "race-condition-web-api",
@@ -519,6 +654,11 @@
     },
     {
       "name": "redteam-mindset",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "ros2-message-bug-hunt",
       "cat": "04-security-auditing",
       "source": "live"
     },
@@ -533,12 +673,22 @@
       "source": "live"
     },
     {
+      "name": "skillspector-vetting",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
       "name": "vmware-vcenter-attack",
       "cat": "04-security-auditing",
       "source": "cache"
     },
     {
       "name": "web-api-authz-matrix",
+      "cat": "04-security-auditing",
+      "source": "live"
+    },
+    {
+      "name": "windows-sandbox-hiding",
       "cat": "04-security-auditing",
       "source": "live"
     },
@@ -563,6 +713,11 @@
       "source": "live"
     },
     {
+      "name": "llm-audit-benchmark",
+      "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
       "name": "recon-scope-triage",
       "cat": "05-validation-reporting",
       "source": "cache"
@@ -583,8 +738,33 @@
       "source": "live"
     },
     {
+      "name": "sherlock-report-packaging",
+      "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
       "name": "triage-validation",
       "cat": "05-validation-reporting",
+      "source": "live"
+    },
+    {
+      "name": "blocked-page-recovery",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "chart-claim-verification",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "code-mode-mcp",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "docker-agentic-offload",
+      "cat": "06-supporting",
       "source": "live"
     },
     {
@@ -603,197 +783,7 @@
       "source": "live"
     },
     {
-      "name": "systematic-debugging",
-      "cat": "06-supporting",
-      "source": "live"
-    },
-    {
-      "name": "deserialization-hunt",
-      "cat": "01-web-api-hunting",
-      "source": "live"
-    },
-    {
-      "name": "dom-clobbering-hunt",
-      "cat": "01-web-api-hunting",
-      "source": "live"
-    },
-    {
-      "name": "hackenproof-scope-watch",
-      "cat": "02-recon-targeting",
-      "source": "live"
-    },
-    {
-      "name": "scoped-technical-brief",
-      "cat": "02-recon-targeting",
-      "source": "live"
-    },
-    {
-      "name": "auction-curve-live-verification",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "bug-bounty-harness-engineering",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "damn-vulnerable-defi-pocs",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "defi-attack-patterns",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "evm-proxy-liveness-gate",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "fluid-liquidity-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "hyperbridge-bounty-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "relay-protocol-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "smart-contract-vulnerabilities",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "onchain-tx-forensics",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "clementine-bridge-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "near-bounty-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "starknet-cairo-bounty-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "sui-deployed-package-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "go-reward-indexer-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "solana-dapp-scope-map",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "defi-audit-reports",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "defi-poc-search",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "wallet-sdk-security-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "consensus-divergence-audit",
-      "cat": "03-web3-smart-contract",
-      "source": "live"
-    },
-    {
-      "name": "native-code-vuln-reproduction",
-      "cat": "04-security-auditing",
-      "source": "live"
-    },
-    {
-      "name": "ros2-message-bug-hunt",
-      "cat": "04-security-auditing",
-      "source": "live"
-    },
-    {
-      "name": "msrc-oss-bounty-maf",
-      "cat": "04-security-auditing",
-      "source": "live"
-    },
-    {
-      "name": "op-devstack-interop-harness",
-      "cat": "04-security-auditing",
-      "source": "live"
-    },
-    {
-      "name": "windows-sandbox-hiding",
-      "cat": "04-security-auditing",
-      "source": "live"
-    },
-    {
-      "name": "skillspector-vetting",
-      "cat": "04-security-auditing",
-      "source": "live"
-    },
-    {
-      "name": "sherlock-report-packaging",
-      "cat": "05-validation-reporting",
-      "source": "live"
-    },
-    {
-      "name": "llm-audit-benchmark",
-      "cat": "05-validation-reporting",
-      "source": "live"
-    },
-    {
-      "name": "code-mode-mcp",
-      "cat": "06-supporting",
-      "source": "live"
-    },
-    {
-      "name": "stealth-web-scraping",
-      "cat": "06-supporting",
-      "source": "live"
-    },
-    {
-      "name": "chart-claim-verification",
-      "cat": "06-supporting",
-      "source": "live"
-    },
-    {
-      "name": "x-timeline-to-roadmap",
-      "cat": "06-supporting",
-      "source": "live"
-    },
-    {
-      "name": "solana-anchor-local-test-env",
-      "cat": "06-supporting",
-      "source": "live"
-    },
-    {
-      "name": "docker-agentic-offload",
+      "name": "research-kb-builder",
       "cat": "06-supporting",
       "source": "live"
     },
@@ -803,7 +793,17 @@
       "source": "live"
     },
     {
-      "name": "blocked-page-recovery",
+      "name": "solana-anchor-local-test-env",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "stealth-web-scraping",
+      "cat": "06-supporting",
+      "source": "live"
+    },
+    {
+      "name": "systematic-debugging",
       "cat": "06-supporting",
       "source": "live"
     },
@@ -813,7 +813,7 @@
       "source": "live"
     },
     {
-      "name": "research-kb-builder",
+      "name": "x-timeline-to-roadmap",
       "cat": "06-supporting",
       "source": "live"
     }

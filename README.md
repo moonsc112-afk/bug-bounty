@@ -129,12 +129,12 @@ Kumpulan skill untuk perburuan bug, audit smart contract, validasi PoC, dan pela
 | [`auction-curve-live-verification`](skills/03-web3-smart-contract/auction-curve-live-verification/SKILL.md) | Use when auditing live EVM Dutch auctions via archive RPC. |
 | [`bug-bounty-harness-engineering`](skills/03-web3-smart-contract/bug-bounty-harness-engineering/SKILL.md) | Use when building a bug bounty harness and ground-truth lab. |
 | [`damn-vulnerable-defi-pocs`](skills/03-web3-smart-contract/damn-vulnerable-defi-pocs/SKILL.md) | Use when solving DVDF v4 challenges with Foundry PoCs. |
-| [`defi-attack-patterns`](skills/03-web3-smart-contract/defi-attack-patterns/SKILL.md) | >- DeFi attack pattern playbook. Use when analyzing flash loan attacks, price oracle manipulation, MEV sandwich attacks, governance exploits, bridge vulnerabilities, and token standard edge cases in decentralized finance protocols. |
+| [`defi-attack-patterns`](skills/03-web3-smart-contract/defi-attack-patterns/SKILL.md) | DeFi attack pattern playbook. Use when analyzing flash loan attacks, price oracle manipulation, MEV sandwich attacks, governance exploits, bridge vulnerabilities, and token standard edge cases in decentralized finance protocols. |
 | [`evm-proxy-liveness-gate`](skills/03-web3-smart-contract/evm-proxy-liveness-gate/SKILL.md) | Use when a finding needs a live proxy. Prove liveness. |
 | [`fluid-liquidity-audit`](skills/03-web3-smart-contract/fluid-liquidity-audit/SKILL.md) | Use when auditing Fluid/Instadapp live code or new scope. |
 | [`hyperbridge-bounty-audit`](skills/03-web3-smart-contract/hyperbridge-bounty-audit/SKILL.md) | Use when auditing Hyperbridge/ISMP cross-chain code. |
 | [`relay-protocol-audit`](skills/03-web3-smart-contract/relay-protocol-audit/SKILL.md) | Use when auditing Relay Protocol bounties: map, seams. |
-| [`smart-contract-vulnerabilities`](skills/03-web3-smart-contract/smart-contract-vulnerabilities/SKILL.md) | >- Smart contract vulnerability playbook. Use when auditing Solidity/EVM contracts for reentrancy, integer overflow, access control, delegatecall, flash loan, signature replay, and MEV-related attack patterns. |
+| [`smart-contract-vulnerabilities`](skills/03-web3-smart-contract/smart-contract-vulnerabilities/SKILL.md) | Smart contract vulnerability playbook. Use when auditing Solidity/EVM contracts for reentrancy, integer overflow, access control, delegatecall, flash loan, signature replay, and MEV-related attack patterns. |
 | [`onchain-tx-forensics`](skills/03-web3-smart-contract/onchain-tx-forensics/SKILL.md) | Use when a tx reverts: replay, read trace, map to bug. |
 | [`clementine-bridge-audit`](skills/03-web3-smart-contract/clementine-bridge-audit/SKILL.md) | Use when auditing Clementine/Citrea bridge, CLI, or node. |
 | [`near-bounty-audit`](skills/03-web3-smart-contract/near-bounty-audit/SKILL.md) | Use when auditing NEAR/Rust bounty targets. Verify bytecode. |

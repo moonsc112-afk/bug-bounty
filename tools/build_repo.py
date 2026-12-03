@@ -46,18 +46,28 @@ def parse_meta(path):
     text = open(path, encoding="utf-8", errors="replace").read().replace("\r\n", "\n")
     m = re.match(r"---\n(.*?)\n---\n", text, re.S)
     name = desc = ""
-    if m:
-        for line in m.group(1).splitlines():
-            if line.startswith("name:"):
-                name = line.split(":", 1)[1].strip().strip('"').strip("'")
-            elif line.startswith("description:"):
-                desc = line.split(":", 1)[1].strip()
-                if desc[:1] in ('"', "'"):
-                    q = desc[0]
-                    desc = desc[1:]
-                    if desc.endswith(q):
-                        desc = desc[:-1]
-                    desc = desc.replace('\\"', '"').replace("\\\\", "\\")
+    if not m:
+        return name, desc
+    lines = m.group(1).splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith("name:"):
+            name = line.split(":", 1)[1].strip().strip('"').strip("'")
+        elif line.startswith("description:"):
+            raw = line.split(":", 1)[1].strip()
+            if raw in (">-", ">", "|", "|-"):
+                block = []
+                i += 1
+                while i < len(lines) and (not lines[i].strip() or lines[i].startswith((" ", "\t"))):
+                    block.append(lines[i].strip())
+                    i += 1
+                desc = " ".join(x for x in block if x)
+                continue
+            if raw[:1] in ('"', "'") and raw[-1:] == raw[:1]:
+                raw = raw[1:-1]
+            desc = raw
+        i += 1
     return name, desc
 
 
@@ -86,14 +96,34 @@ def count_files():
     return sum(len(files) for _, _, files in os.walk(os.path.join(ROOT, "skills")))
 
 
+def write_doc(path, text):
+    """Write a generated doc with the line ending the file already uses."""
+    eol = "\n"
+    if os.path.exists(path) and b"\r\n" in open(path, "rb").read(4096):
+        eol = "\r\n"
+    open(path, "w", encoding="utf-8", newline=eol).write(text)
+
+
+def existing_order():
+    """Keep the order a previous build published, so reruns stay byte-stable."""
+    path = os.path.join(ROOT, "README.md")
+    order = {}
+    if os.path.exists(path):
+        for name, cat in re.findall(r"\[`([^`]+)`\]\(skills/([^/)]+)/", open(path, encoding="utf-8").read()):
+            order.setdefault(cat, []).append(name)
+    return order
+
+
 def write_indexes(entries, src_map):
     by_cat = {c: [] for c, _ in CATS}
     for e in entries:
         cat, name = e["cat"], e["name"]
         _, desc = parse_meta(os.path.join(ROOT, "skills", cat, name, "SKILL.md"))
         by_cat[cat].append((name, desc))
+    order = existing_order()
     for cat in by_cat:
-        by_cat[cat].sort()
+        rank = {n: i for i, n in enumerate(order.get(cat, []))}
+        by_cat[cat].sort(key=lambda x: (rank.get(x[0], len(rank)), x[0]))
 
     n_skills = sum(len(v) for v in by_cat.values())
     total_files = count_files()
@@ -125,7 +155,13 @@ def write_indexes(entries, src_map):
             cell = clip(desc).replace("|", "\\|")
             out.append(f"| [`{name}`](skills/{cat}/{name}/SKILL.md) | {cell} |")
         out.append("")
-    open(os.path.join(ROOT, "README.md"), "w", encoding="utf-8", newline="\n").write("\n".join(out))
+    out += [
+        "## Catatan",
+        "",
+        "Konten skill bersifat generik dan tidak berisi kredensial. "
+        "Gunakan sesuai scope program bounty masing-masing.",
+    ]
+    write_doc(os.path.join(ROOT, "README.md"), "\n".join(out) + "\n")
 
     buf = [
         "# Bug Bounty Skills - Kompilasi Lengkap",
@@ -140,8 +176,9 @@ def write_indexes(entries, src_map):
         for name, desc in by_cat[cat]:
             buf.append(f"- [`{name}`](#{cat}-{name}) - {clip(desc)}")
         buf.append("")
+    buf += ["", "---", ""]
     for cat, _ in CATS:
-        buf += ["", "---", "", f"## {cat}", ""]
+        buf += [f"## {cat}", ""]
         for name, desc in by_cat[cat]:
             body = open(os.path.join(ROOT, "skills", cat, name, "SKILL.md"), encoding="utf-8").read().replace("\r\n", "\n")
             m = re.match(r"---\n.*?\n---\n", body, re.S)
@@ -156,17 +193,18 @@ def write_indexes(entries, src_map):
                 "",
                 body.lstrip("\n").rstrip(),
                 "",
+                "---",
+                "",
             ]
-    open(os.path.join(ROOT, "BUG_BOUNTY_SKILLS.md"), "w", encoding="utf-8", newline="\n").write("\n".join(buf))
+    buf.append("")
+    write_doc(os.path.join(ROOT, "BUG_BOUNTY_SKILLS.md"), "\n".join(buf))
 
     skills_out = []
     for c, _ in CATS:
         for n, _ in sorted(by_cat[c]):
             skills_out.append({"name": n, "cat": c, "source": src_map.get((c, n), "live")})
     manifest = {"count": n_skills, "files": total_files, "skills": skills_out}
-    open(os.path.join(ROOT, "manifest.json"), "w", encoding="utf-8", newline="\n").write(
-        json.dumps(manifest, indent=1) + "\n"
-    )
+    write_doc(os.path.join(ROOT, "manifest.json"), json.dumps(manifest, indent=2) + "\n")
     return n_skills, total_files
 
 
