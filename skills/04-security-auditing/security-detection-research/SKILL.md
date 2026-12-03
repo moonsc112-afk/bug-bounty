@@ -1,7 +1,7 @@
 ---
 name: security-detection-research
-description: "Use when auditing detection rules or IOCs from a repo."
-version: 1.2.0
+description: "Use when auditing detection rules, IOCs, or agent telemetry."
+version: 1.3.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -35,6 +35,25 @@ Use when the user points at a post, blog, or GitHub repo of detection rules, hun
 11. End with 3-4 short numbered next-action options. The user answers by number and expects the chosen items carried through to completion.
 12. On a cleanup request, delete only the exact paths this task created, verify unrelated sibling files survived, and `cd` back to a stable directory before further destructive commands if the shell was sitting inside a deleted scratch folder.
 
+## Agent telemetry rule packs (Beacon)
+
+Applies when the ruleset watches agent runtime events (prompts, tool calls, commands,
+approvals) instead of network or endpoint logs. `references/agent-telemetry-beacon.md`
+maps the whole pack and records the verification run on this machine.
+
+- Count production rules from the tree, not the post: Beacon `main` has 88 rules in 10
+  categories, the v1.3.68 release pack has 87; the extra YAML under `pkg/` are embedded
+  baseline and conformance fixtures.
+- Prove the pack offline before recommending it: `beacon rules lint <dir>` runs 2,875
+  embedded fixtures, and `beacon scan --rules <dir> --log-path <event>.jsonl` detects a
+  synthetic event without network access.
+- Check enforcement in code before repeating a demo: the open build's hook policy client
+  is inert without `BEACON_POLICY_PROVIDER` and fail-open on every error path, so the MIT
+  repo detects while the hosted product blocks. Name the harnesses enforcement covers
+  (Claude Code, Codex, Cursor) and which ones are telemetry only (Hermes Agent).
+- Before connecting an endpoint, price the backfill: Hermes `state.db` sync marks every
+  historical session pending, and a cloud connect uploads the last 30 days of sessions.
+
 ## Pitfalls
 
 - Write large API JSON to a file with curl `-o` and parse the file: terminal output is auto-truncated around 50 KB, and `json.loads(..., strict=False)` accepts the truncated prefix, returning a partial tree with zero matches.
@@ -52,3 +71,4 @@ Use when the user points at a post, blog, or GitHub repo of detection rules, hun
 
 - `references/rule-specificity.md`: decision table for classifying detection rules and reporting false-positive risk.
 - `references/rule-testing-recipes.md`: commands for pinned source scans, YARA clean-profile baselines, branch probes, hardened copies, and import-format verification.
+- `references/agent-telemetry-beacon.md`: Beacon agent-telemetry rule pack, 88-rule map, seven borrowable detection patterns, offline run recipe, and the enforcement and backfill limits.

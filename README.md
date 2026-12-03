@@ -2,7 +2,7 @@
 
 Kumpulan skill untuk perburuan bug, audit smart contract, validasi PoC, dan pelaporan. Disusun dari library skill Hermes dan disinkronkan ulang.
 
-**163 skill**, **535 file**. File pendukung (references, scripts, templates) ikut disalin.
+**163 skill**, **536 file**. File pendukung (references, scripts, templates) ikut disalin.
 
 ## Struktur
 
@@ -170,7 +170,7 @@ Kumpulan skill untuk perburuan bug, audit smart contract, validasi PoC, dan pela
 | [`race-condition-web-api`](skills/04-security-auditing/race-condition-web-api/SKILL.md) | Use when hunting Web/API race or TOCTOU. Burst repro steps. |
 | [`redteam-mindset`](skills/04-security-auditing/redteam-mindset/SKILL.md) | Use to hold coverage: breadth vs depth, no early stop. |
 | [`security-audit`](skills/04-security-auditing/security-audit/SKILL.md) | Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, or pen tests. Run the complete workflow only for explicit codebase audit or pen-test requests, full/compr |
-| [`security-detection-research`](skills/04-security-auditing/security-detection-research/SKILL.md) | Use when auditing detection rules or IOCs from a repo. |
+| [`security-detection-research`](skills/04-security-auditing/security-detection-research/SKILL.md) | Use when auditing detection rules, IOCs, or agent telemetry. |
 | [`vmware-vcenter-attack`](skills/04-security-auditing/vmware-vcenter-attack/SKILL.md) | VMware vSphere / vCenter Server external attack matrix — version fingerprinting, the high-impact CVE chain (CVE-2021-21972 vRealize unauth file upload, CVE-2021-21985 vSAN plugin RCE, CVE-2022-22954 Workspace ONE SSTI, CVE-2023-20887 Aria RCE, CVE-2024-37085 ESXi AD bypass, CVE-2023-34048 vCenter DC |
 | [`web-api-authz-matrix`](skills/04-security-auditing/web-api-authz-matrix/SKILL.md) | Use for IDOR/BOLA/BFLA: build the object-role matrix. |
 | [`native-code-vuln-reproduction`](skills/04-security-auditing/native-code-vuln-reproduction/SKILL.md) | Use for native C/C++ PoCs: harness first, ASan on binary. |

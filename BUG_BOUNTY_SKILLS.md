@@ -144,7 +144,7 @@
 - [`race-condition-web-api`](#04-security-auditing-race-condition-web-api) - Use when hunting Web/API race or TOCTOU. Burst repro steps.
 - [`redteam-mindset`](#04-security-auditing-redteam-mindset) - Use to hold coverage: breadth vs depth, no early stop.
 - [`security-audit`](#04-security-auditing-security-audit) - Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, or pen tests. Run the complete workflow only for explicit codebase audit or pen-test requests, full/compr
-- [`security-detection-research`](#04-security-auditing-security-detection-research) - Use when auditing detection rules or IOCs from a repo.
+- [`security-detection-research`](#04-security-auditing-security-detection-research) - Use when auditing detection rules, IOCs, or agent telemetry.
 - [`vmware-vcenter-attack`](#04-security-auditing-vmware-vcenter-attack) - VMware vSphere / vCenter Server external attack matrix — version fingerprinting, the high-impact CVE chain (CVE-2021-21972 vRealize unauth file upload, CVE-2021-21985 vSAN plugin RCE, CVE-2022-22954 Workspace ONE SSTI, CVE-2023-20887 Aria RCE, CVE-2024-37085 ESXi AD bypass, CVE-2023-34048 vCenter DC
 - [`web-api-authz-matrix`](#04-security-auditing-web-api-authz-matrix) - Use for IDOR/BOLA/BFLA: build the object-role matrix.
 - [`native-code-vuln-reproduction`](#04-security-auditing-native-code-vuln-reproduction) - Use for native C/C++ PoCs: harness first, ASan on binary.
@@ -39837,7 +39837,7 @@ Do not end the run before one of exactly two terminal states: (a) all Phase 6 ar
 
 *Sumber: `skills/04-security-auditing/security-detection-research/SKILL.md`*
 
-> Use when auditing detection rules or IOCs from a repo.
+> Use when auditing detection rules, IOCs, or agent telemetry.
 
 # Security Detection Research
 
@@ -39864,6 +39864,25 @@ Use when the user points at a post, blog, or GitHub repo of detection rules, hun
 11. End with 3-4 short numbered next-action options. The user answers by number and expects the chosen items carried through to completion.
 12. On a cleanup request, delete only the exact paths this task created, verify unrelated sibling files survived, and `cd` back to a stable directory before further destructive commands if the shell was sitting inside a deleted scratch folder.
 
+## Agent telemetry rule packs (Beacon)
+
+Applies when the ruleset watches agent runtime events (prompts, tool calls, commands,
+approvals) instead of network or endpoint logs. `references/agent-telemetry-beacon.md`
+maps the whole pack and records the verification run on this machine.
+
+- Count production rules from the tree, not the post: Beacon `main` has 88 rules in 10
+  categories, the v1.3.68 release pack has 87; the extra YAML under `pkg/` are embedded
+  baseline and conformance fixtures.
+- Prove the pack offline before recommending it: `beacon rules lint <dir>` runs 2,875
+  embedded fixtures, and `beacon scan --rules <dir> --log-path <event>.jsonl` detects a
+  synthetic event without network access.
+- Check enforcement in code before repeating a demo: the open build's hook policy client
+  is inert without `BEACON_POLICY_PROVIDER` and fail-open on every error path, so the MIT
+  repo detects while the hosted product blocks. Name the harnesses enforcement covers
+  (Claude Code, Codex, Cursor) and which ones are telemetry only (Hermes Agent).
+- Before connecting an endpoint, price the backfill: Hermes `state.db` sync marks every
+  historical session pending, and a cloud connect uploads the last 30 days of sessions.
+
 ## Pitfalls
 
 - Write large API JSON to a file with curl `-o` and parse the file: terminal output is auto-truncated around 50 KB, and `json.loads(..., strict=False)` accepts the truncated prefix, returning a partial tree with zero matches.
@@ -39881,6 +39900,7 @@ Use when the user points at a post, blog, or GitHub repo of detection rules, hun
 
 - `references/rule-specificity.md`: decision table for classifying detection rules and reporting false-positive risk.
 - `references/rule-testing-recipes.md`: commands for pinned source scans, YARA clean-profile baselines, branch probes, hardened copies, and import-format verification.
+- `references/agent-telemetry-beacon.md`: Beacon agent-telemetry rule pack, 88-rule map, seven borrowable detection patterns, offline run recipe, and the enforcement and backfill limits.
 
 ---
 
