@@ -1,7 +1,7 @@
 ---
 name: shared-security-post-vetting
 description: "Use when a shared post links a security repo/writeup. Vet."
-version: 0.3.0
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -47,10 +47,16 @@ shared content. Do NOT treat this as an opportunity/tier list
 
 ## Procedure
 
-0. **Check prior sessions first when the user asks whether the target was already worked.** Search session history by the post/status ID, protocol slug, exact repo name and distinctive dollar figure, then search the durable audit and Documents trees for the same identifiers. Report explicitly which sessions touched it and whether the work was recon only, parked, or produced a submission-ready artifact. If a parallel session already owns the kit, reconcile its artifacts instead of re-vetting from scratch. WHY: a reshare can look new while the target was already swept, and reusing a near-match verdict can discard live work or repeat a closed pass.
-1. **Get the post in full.** Use `https://api.fxtwitter.com/<user>/status/<id>`
-   (strip tracking query). Save raw JSON. Record author, timestamp, text,
-   engagement and `community_note`. If the attached X context truncates before
+0. **Check prior sessions first when the user asks whether the target was already worked.** Search session history by the post/status ID, protocol slug, exact repo name and distinctive dollar figure, then search the durable audit and Documents trees for the same identifiers. Report explicitly which sessions touched it and whether the work was recon only, parked, or produced a submission-ready artifact. If a parallel session already owns the kit, reconcile its artifacts instead of re-vetting from scratch. WHY: a reshare can look new while the target was already swept, and reusing a near-match verdict can discard live work or repeat a closed pass. A repeat share of the SAME status id in the same conversation is a nudge, not a new task: do not re-extract or re-vet it. Point at the artifact already delivered and advance the last numbered option you offered, because the operator is picking work, not asking the same question twice.
+1. **Get the post in full.** Use the handle-less route
+   `https://api.fxtwitter.com/status/<id>` (strip tracking query);
+   `api.vxtwitter.com/status/<id>` is a second source. Save raw JSON. Record
+   author, timestamp, text, engagement and `community_note`. Compare
+   `tweet.author.screen_name` with the handle in the shared link before trusting
+   the body: the handle-scoped `api.fxtwitter.com/<user>/status/<id>` form has
+   returned a different author's tweet for the same id, which reads like the post
+   was edited. WHY: the id is global, so a mismatched author means the route is
+   wrong, not the post. If the attached X context truncates before
    the link line, read `tweet.text` from that JSON to recover the expanded URL
    before looking for the primary artifact. Jina-render the post URL for the
    conversation/replies and the expanded t.co target. Fallback routes in
@@ -79,7 +85,37 @@ shared content. Do NOT treat this as an opportunity/tier list
    against the policy, and carry forfeiture conditions, unpublished lower
    tiers, unspecified payout currency and timing, and agent rules into the
    claim-versus-evidence table. WHY: a curator headline compresses terms and
-   omits the conditions that decide whether the payout is real. If the article's charts are client-rendered
+   omits the conditions that decide whether the payout is real.
+   Three checks belong in the same pass. Confirm the live settlement chain and
+   contract addresses against the program's own migration page and the chain
+   explorer, because a curator label can lag a migration by weeks (a 4 Dec 2026
+   post called Extended "Starknet perps" six weeks after it moved to Arc, an EVM
+   chain, and the bounty page predated the move). Render GitBook policy pages in
+   a browser before concluding a term is absent: the `.md` route and plain
+   extraction dropped the whole Eligibility block that carries KYC/KYB, the
+   24 hour reporting deadline and the first-report condition. And compare any
+   third-party listing's rewards and submit URL with the official page before
+   trusting it: a templated lookalike quoted Extended's Critical band 100x lower
+   and hosted the submit form on its own domain, which leaks the finding and can
+   forfeit first-report status.
+   Read the payout ceiling from the structured rewards table ("Rewards by
+   Threat Level") on the live program page, not from the program card, the
+   sponsor's marketing page, or a search snippet: after a revision those keep
+   the previous schedule while the table shows the current one, and the page's
+   `Last Updated` field dates the change. When the figures disagree, report both
+   and name the stale surface instead of repeating the headline. WHY: a sponsor
+   page can advertise a maximum the platform table cut months earlier, and the
+   post's card image is generated from that stale page.
+   Follow the submit link before repeating "self-hosted": a "secure portal"
+   that lands on Immunefi, Cantina or HackerOne means the program is
+   platform-hosted, and the sponsor paying out directly is a separate fact that
+   does not make it self-hosted. WHY: hosting and payout rail are independent,
+   and a post conflates them.
+   When a post sells out-of-scope reports as "leaderboard points", read the
+   points schedule and the leaderboard population: the points are non-cash
+   recognition and a short named leaderboard means the track record is thin.
+   WHY: points read like a payout path but never pay.
+   If the article's charts are client-rendered
    (empty chart `<div>`s in the HTML), follow the Benchmark and replication
    writeups section below to get the numbers from the embedded dataset.
 3. **Verify the image or video, if any.** A single screenshot is usually of the
@@ -116,6 +152,10 @@ shared content. Do NOT treat this as an opportunity/tier list
    in the tree, and check what the documented install command writes. WHY: these
    artifacts change agent behavior through shipped instructions, so hidden
    directives and broken cross-references matter more than runtime behavior.
+   Counts against the manifest, description caps, oversized files, CI privilege
+   paths, overlap with the local library and port cost:
+   `references/skill-library-audit.md`, with `scripts/audit_skill_pack.py` for
+   the numbers.
    Verify the license instead of assuming it: `gh api repos/<org>/<repo>
    --jq .license.spdx_id`, list the repo tree for LICENSE/COPYING/NOTICE, and
    for a PyPI tool check both the JSON metadata and the sdist PKG-INFO. A paper
@@ -133,154 +173,85 @@ shared content. Do NOT treat this as an opportunity/tier list
    mailing lists), CVE announcements, recent parser/writeup research. Quote the
    version/date that proves each technique is still alive.
 7. **Deliver the note as a durable file.** Write to `Documents/` with a clear
-   name, then deliver a `MEDIA:` line plus a short chat summary. End with
+   name, then deliver a `MEDIA:` line plus a short chat summary. Open that
+   summary with one plain paragraph on what the artifact is and what was
+   decided; a chat report that starts with audit mechanics earns "so what is all
+   this about". Keep counts and file paths after that paragraph. End with
    numbered next-step options; the user answers with picks like "1" or "2".
 
-## Bounty program scope post: verify the policy, not the headline
+## Training-lab platform: count labs and read the unsolvable list
 
-A post that says "project X is in scope of program Y, $A to $B" is a scope claim,
-not a tool and not a writeup. Verify it against the program page, then check
-whether the listed surface can actually be worked today.
+Applies when the shared artifact is a hands-on lab platform (OWASP-style
+playground, CTF trainer, AI-security range) rather than a scanner. The headline
+is a lab count; the deliverable is the real solvable count plus the run cost on
+this host.
 
-1. Fetch the program page, its terms and the out-of-scope section. Extract the
-   scope list, the award matrix and the exclusion list as three separate blocks.
-   If the platform publishes a bulk program dataset, use it as a second primary
-   surface: `https://immunefi.com/public-api/bounties.json` lists each program
-   with `assets[]` (URL, type, `addedAt`, `isPrimacyOfImpact`),
-   `customOutOfScopeInformation`, `outOfScopeAndRules`, `rewards[]` and
-   `rewardsBody`. Match exact asset strings and subdomain carve-outs, and date
-   the snapshot; a current policy is not proof of what was in force on the
-   report date. WHY: a writeup can lose on an explicitly excluded subdomain even
-   while a broad primacy-of-impact clause appears to cover it.
-2. Recover tables from raw HTML. `web_extract` and text readers collapse HTML
-   tables and can stop mid-table, so curl the page to a file and strip tags
-   around a known anchor: `grep -oiE '.{120}(critical|important).{160}' page.html
-   | sed 's/<[^>]*>//g'`, or slice the HTML from the award header and run
-   `re.sub(r'<[^>]+>', '|', seg)` in Python. WHY: the headline range is the part
-   that survives extraction; the per-class tiers and the complete/incomplete
-   split live only in the table.
-3. Read sibling project exclusions inside the same scope bullet. A successor
-   project's entry often states its predecessor repos are NOT included, and that
-   sentence is what stops a days-long audit of the wrong repo.
-4. Read the out-of-scope list for carve-outs that redefine the target: local
-   impact excluded everywhere except named exceptions, a deserialization class
-   excluded when it needs storage write access, samples, tutorials and debug UIs
-   excluded. Those carve-outs decide whether a candidate class is payable at all.
-5. Score severity against report completeness. A matrix that pays
-   Critical-incomplete less than Important-complete makes a complete PoC worth
-   more than a scarier label, so read the whole row before promising a tier.
-6. Confirm the scope repo resolves before planning work: `curl -s -o /dev/null
-   -w '%{http_code}'` against both the HTML page and
-   `api.github.com/repos/<org>/<repo>`, with and without auth. A listed repo can
-   be private, renamed or down for incident response, and that status decides the
-   "reproducible on the current branch" gate.
-7. When the repo is down, audit the last clean published artifact instead: pull
-   the wheel, sdist or NuGet package, pin the exact version, and map its modules
-   against what the docs claim. Check OSV and the package advisory feed first for
-   a malicious release, and never install it unpinned. WHY: a compromised release
-   runs at import or interpreter start, so the substitute source can execute code
-   before any audit begins.
-8. Deliver the verdict as verified claims plus the blockers: what the post got
-   right, what it omitted, and what stops work today. End with numbered options.
-9. Check what the platform's own field calls a quoted dollar figure. A
-   `maxBounty` beside `poolTotal: null` is a per-report cap, not a shared
-   "pool"; write max bounty in the verdict. An unpublished `paidYtd` or all-zero
-   `findings12mo` is no payout evidence, so do not imply the pot has paid.
-10. On invite-gated platforms, verify the researcher access ladder before
-   treating a program list as work. If scope, rules and the reward table are
-   locked and the page says the researcher cannot submit yet, the list is a
-   watchlist regardless of live status. Name the exact rung required and whether
-   an open challenge exists to reach it. WHY: a finding filed below the
-   submitting rung cannot be submitted, and most policies require the report
-   soon after discovery.
-11. Ignore countdowns and CTA buttons on the platform's marketing homepage.
-   Confirm open challenges and live programs from the platform API; a hero card
-   can be a static mock element rather than engagement data.
-12. When the same protocol appears on two platforms, diff tier tables and
-   gates, not only the maximum. Route the operator to the open program with the
-   payable tiers and keep the gated copy as a note. WHY: the gated duplicate can
-   pay fewer severities for the same headline cap.
-13. Before naming any posted program as a candidate, load
-   `bugbounty-target-selection` and run its workspace-ledger check: grep the
-   verdict register, list the target directory under the audit root, and read
-   the newest `engagement-status.md`. Program verification here is not target
-   selection. WHY: a post-verified program can already be parked from an earlier
-   session, and a shortlist built without that check re-proposes dead work and
-   burns the operator's trust in the whole scan.
+1. **Count the labs from shipped components, not the README.**
+   `gh api 'repos/<org>/<repo>/git/trees/main?recursive=1' --jq '{truncated, n:(.tree|length)}'`,
+   then `.tree[] | select(.type=="blob") | .path` and count lab files by id
+   prefix (`grep -oE 'labs/[A-Z]{2}_[0-9]+'`). Report the per-track split
+   (for example 10 + 15 + 15 + 15) and match it against the README's "N+" and
+   the project page's own figure. WHY: `{truncated, .tree|length}` is invalid
+   jq, a pipe is not allowed inside the constructor, and one headline number
+   hides an uneven split between tracks.
+2. **Org ownership is not project status.** Confirm the project page
+   (`owasp.org/projects/<slug>`) for incubator/active status and its lab count
+   before repeating the brand. A repo under an OWASP-style org can be an
+   incubator with a few dozen stars and a handful of commits. WHY: the org
+   badge reads like endorsement, while the page states the actual rung.
+3. **Read the open issues as a solvability report.** An issue naming the labs
+   that cannot be solved, plus the merge state of its fix PR, is the real
+   usable count (7 of 55 in one case). Check too for an issue saying the early
+   levels are not differentiated, where one payload clears ten levels. Put
+   both numbers beside the headline. WHY: a lab the model cannot leak from
+   teaches nothing, and the README never mentions it.
+4. **Verify the per-lab secret mechanism in code.** In-memory store, a salt env
+   var and a reset endpoint: `SECRET_STORE`, `SERVER_SALT`,
+   `POST /api/secrets/reset/{lab_id}`. Quote them, because "synthetic secrets
+   regenerated per lab" is a claim until the generator is found.
+5. **Price the run before recommending it.** Take the model size and RAM floor
+   from the README (Llama 3.1 8B at Q4 is a ~4.9 GB download and 6 to 8 GB at
+   runtime) and check whether `docker` and `ollama` exist on the host. Match
+   any offload you offer to the model's RAM floor: a 4 GB sandbox cannot host
+   an 8B model, so the honest options are local CPU (slow) or a GPU notebook.
+   WHY: a 16 GB host is the stated minimum, not comfortable, and proposing a
+   box that cannot load the model wastes the operator's time.
 
-## Runnable security tool: smoke test before the verdict
+## Output-compression tools: measure fidelity, not bytes
 
-Applies when the shared artifact executes (scanner, fuzzer, C2 framework,
-exploit kit), not when it is a document. Reading code proves intent only, and
-the verdict must name the ref that was actually run.
+A post promoting a tool that shortens terminal output (RTK, a wrapper, a hook)
+is a runnable artifact, so the verdict needs a fidelity measurement, not a byte
+ratio. Run raw, compressed and bypass on one real repo with a keyed command
+(`grep -rn`, `find`, `git status`), count surviving keys and truncated lines,
+and compare exit codes. Coverage below 1.0 or a single `...`-truncated line is a
+loss the agent cannot see. Full recipe and worked numbers:
+`references/output-compression-fidelity.md`; runner:
+`scripts/compression_fidelity.py`. WHY: a compressor can cut 24% of bytes while
+losing 18% of match keys and truncating 99 lines, and the headline reads as a
+pure win.
 
-1. **Probe both published refs.** In one interpreter, import the tool's core
-   module from `main` and from the latest tag. Compare file presence with
-   `git ls-tree -r --name-only <tag> | grep <module>` against the HEAD tree.
-   WHY: main and tag break independently. A module deleted on `main` kills the
-   import there while the tag still starts; a method added after the tag makes
-   the tag crash at runtime. Report each ref separately.
-2. **Install in a Linux venv, not Windows native.** Clone onto the WSL ext4
-   filesystem, `python3 -m venv .venv`, `pip install -r requirements.txt`.
-   Run long installs as a background script that logs to a file, then poll the
-   log. Windows-native installs of offensive tooling get AV-flagged and the
-   maintainer's own answer is often "use linux"; that requirement belongs in
-   the verdict.
-   Separate the analysis core from the network engine and verify each alone. A
-   wrapper around Go recon binaries normally pip-installs with two or three
-   pure-Python deps, so ingest, scoring, report and export all run with no
-   external binary: `init`, `ingest <committed-sample>.csv`, `findings`,
-   `report`, `export-html` over the repo's own demo data proves the core in
-   minutes and yields real counts for the verdict. Then probe the engine with
-   one live command and quote the missing-binary message: it should be an
-   install hint, not a traceback. Read the Dockerfile `ARG`/`COPY` lines for
-   the version-pinned binaries that actually ship and diff them against the
-   module's own required-tool list. WHY: a capability the code degrades
-   gracefully over is still a capability the image may not have.
-3. **Stand up a ground-truth target.** A stdlib server with labelled planted
-   bugs plus deliberate non-bugs. Recipe, scoring sheet, and WSL command forms:
-   `references/tool-smoke-test-lab.md`.
-4. **Read the run log, not the banner.** Grep for `Traceback`,
-   `Error scanning`, `AttributeError`. A run that prints `Scan completed
-   successfully` with zero findings on a target you know is vulnerable has
-   failed; report that with `file:line`, and then report what it does once
-   patched.
-5. **Count coverage at the target.** Read the target's request log and the
-   discovered-URL count. A crawl that returns only the seed URL usually means
-   an exception swallowed at debug level, and `quick_scan`/`--fast` modes
-   reduce the scan to the seed URL by design. Both look like "clean target".
-6. **Run the tool's own tests, lint and self-audit, then read open issues.**
-   `pytest -o addopts="" -q --tb=no -p no:cacheprovider > /tmp/pt.log 2>&1`,
-   then `grep -E '^(FAILED|ERROR)' /tmp/pt.log; tail -2 /tmp/pt.log`. Clear
-   `addopts` so a project-mandated `-ra` cannot flood the skips list and push
-   the pass/fail summary out of a `tail`; the summary line is the number that
-   goes in the verdict. Note the skips and what caused them (usually missing
-   scanners), because a suite that skips its live path has not verified it.
-   Run the CI lint command as well: a lint gate red on `main` is a freshness
-   signal the README will never mention. Then run the tool's own validators
-   (`doctor`, `rules validate`, `rules coverage`) and quote their counts, since
-   they separate rules from modifiers and name detectors that are inert for
-   want of an input field.
-   `gh api 'repos/<org>/<repo>/issues?state=open'` surfaces self-reported RCE
-   or XSS reports and antivirus flags that belong in the verdict.
-7. **Score detection, not features.** Report TP/FN per planted class, duplicate
-   findings, and whether findings carry the raw request and response. A finding
-   with only an evidence string is a lead, not report evidence. Say which rules
-   were inert on the data you ran and the firing rate of each noisy rule: a
-   rule that fires on every third host is config noise, not a finding, and the
-   verdict should name it so the user can filter it on day one. Also quote the
-   paid-impact ratio: group findings by family and state how many survive a
-   filter to the payable classes (takeover, management panel, disclosure)
-   against the posture bulk. WHY: in an ASM tool the raw total overstates the
-   hunt value, and the filtered number is what decides whether to keep it.
-8. **Check the host can actually run it before recommending an install.**
-   `docker --version` and `go version` in the environment the user will use.
-   If either is missing, price the path instead of proposing it blind: a Go
-   build compiles every bundled scanner, and a Docker image that builds them
-   needs Docker Desktop installed first. Offer the offload already on hand
-   (cloud box, sandbox) with its hourly cost, and give the binary-free ingest
-   path as the light option. WHY:   the verdict must distinguish "works" from
-   "works on your machine today".
+## Fork war: which repo is the project
+
+A repo that is weeks old, or whose description says "community continuation",
+"original developer", "backup" or "global edition", is one claimant among
+several and the post names only one. Resolve provenance before the smoke test,
+because the binary you run is the fork you picked.
+
+1. `gh api repos/<org>/<repo>` 404 means deleted, not private; enumerate the
+   claimants with `search/repositories?q=<name>+in:name&sort=stars` and read
+   each description for claim language.
+2. Date the claim: preserved history carries commits older than the repo's
+   `created_at`, a re-uploaded tree has every commit at or after it. Compare
+   `commits/<sha> --jq .commit.author.date` with `created_at` before repeating
+   "original developer".
+3. Diff the candidates at equivalent refs (`codeload` tarballs, then `diff -rq`).
+   Identical-minus-branding is the verdict; read the update/install pair first.
+4. Find the update source constant and the installer's download URL. A target
+   pointing at a deleted org is the top finding here, because the freed name can
+   be registered; a package removed in the current release closes it.
+5. Re-hash the release asset and scan the binary's host histogram for telemetry.
+
+Recipe and SVG star-velocity measurement: `references/repo-provenance-audit.md`.
 
 ## From verdict to adoption: hardening a tool the user will keep
 
@@ -406,124 +377,53 @@ Applies when the post hands the agent an instruction to install the official ski
 3. Smoke-test in an isolated venv the operator can delete, with one plain fetch and one browser-backed fetch, and record what actually ran. "Zero cost, no API key" does not cover local disk, downloads or setup time; price those separately.
 4. Verify each advertised capability against the project's own docs and flags. Tracker blocking or stealth mode is often opt-in, so quote the default and the flag that changes it. A repo screenshot proves the repo exists, not that the poster installed it.
 5. For an installer CLI, pin its package version, read its supported-agent path table, grep its source for home-path environment overrides and telemetry endpoints, and name the exact files and lock entries it writes. Full sequence: `references/skill-pack-installer-audit.md`.
+6. Separate the layers when describing what the pack enforces. A session-start hook or always-on rule file applies to every prompt; everything else lives in an on-demand skill that loads only when its trigger fires. Quote each guardrail against the layer that actually ships it, and say which layer a poster's claim belongs to. WHY: a post credits the hook with every rule in the pack, and a guard that silently needs a trigger is not active during the investigation it was meant to protect.
+7. Recompute every number and severity assertion the shipped rules make before repeating them. Report-writing packs assert CVSS scores, metric mappings and class thresholds, and those are exactly the statements a hunter copies into a submission. Recompute sequence and the two traps that ship wrong: `references/severity-guidance-audit.md`.
+8. Map the pack's target agent to the operator's agent before proposing any install. A Claude Code plugin installs through `/plugin marketplace add` and `/reload-plugins`, and its payload is markdown with a JSON manifest plus a hook; the same `SKILL.md` files load into Hermes as skills once the namespace prefix and platform framing are stripped, and the session-start rules become an always-on block. Name the port path and what changes; do not report a pack as incompatible when only its marketplace command is.
+9. Verify a plugin's hook contract against the installed agent, not the plugin's README. On Hermes the entrypoint calls `ctx.register_hook("pre_tool_call", cb)` and may mutate the `args` dict in place; that takes effect because the dispatcher returns the original args when no `modify` directive is present. Read the live `hermes_cli/plugins.py` and the tool-executor call site, and confirm the installer's config target is the live home (`$HERMES_HOME`), not a default that lands in `~/.hermes`. WHY: a plugin registered against another home or a stale hook signature installs cleanly and never runs.
 
 WHY: an auto-install prompt asks the agent to grant itself permissions before human review, and the tool surface it adds persists into later sessions.
 
-## Pitfalls
+## Repo already installed: separate enrichment from staleness
 
-- Before calling a posted script buggy, rule out cashtag substitution: X
-  autocompletes `$VAR` into a live memecoin ticker and the mint address can
-  replace the variable inside the stored text. Compare `raw_text.text` with the
-  Jina render, and check that the corruption sits only inside quoted strings
-  where `$VAR` was expected. Report it as observed with the likely cause, then
-  separate the cosmetic damage (log and error lines) from the working logic
-  (`DOMAIN="${1:-}"`, the regex gate, path building), because calling the whole
-  script broken is wrong when only three echo lines lost their variable.
-- Never quote the post's headline count or category as fact. Count the actual
-  entries in the fetched file. When a README groups tools and tips under one
-  "N tools and resources" heading, report the split (N tools plus M tips),
-  because a post that drops "and resources" counts the tips as tools. WHY: the
-  two entry kinds have different reuse value, and a merged total overstates the
-  tool set.
-- Read grepped attack strings in context before calling a skill pack a prompt
-  injection. Override phrases and download-and-execute one-liners inside a
-  prompt-injection or privesc playbook are example payloads, not instructions to
-  the agent. WHY: the attack is the subject of the skill, so a keyword hit alone
-  inverts the verdict.
-- When a repo ships an encrypted archive with a published password, read the
-  build script's stated purpose before judging it. If it says the encryption
-  exists to evade endpoint scans, report an AV-evasion artifact and note that
-  local AV may flag the download; it is not access control. WHY: the design that
-  makes distribution possible also makes endpoint scans fire.
-- Open an issue's body, not only its title, before repeating a malware or XSS
-  claim in the verdict. A titled "contains malware" issue can be an empty
-  template with no evidence. WHY: the title is a searchable label, the body is
-  the claim.
-- A cloned security repo can look broken because Windows Defender deleted a file
-  after checkout (`git status` shows `D`, import raises ModuleNotFoundError).
-  Verify with `git cat-file -e HEAD:<path>` and `Get-MpThreat`, then confirm on a
-  Linux or WSL clone, before reporting a repo bug. WHY: quarantined payload
-  files make a healthy repo look fatally broken and the wrong verdict ships.
-- Check a release tag separately from main: `git show <tag>:<file> | grep -c
-  '<symbol>'`. A repo can be healthy on main and broken in the published tag,
-  and the sandbox clone may sit on either ref.
-- Decode link-card image snowflake ids with `(id >> 22) + 1288834974657` ms when
-  judging freshness. WHY: a card generated days before the post means the same
-  links were posted earlier, so a list presented as new is recycled curation
-  rather than a fresh find.
-- Recompute aggregate claims from primary data, not from the post's own
-  figures. For "N repos, X stars combined", sum stars from `gh api` and also
-  sum the per-item numbers printed in the post. WHY: the headline total can
-  match one list while the visible media shows another, and agreement with
-  the post's own arithmetic proves only internal consistency.
-- A stale repo is not automatically wrong, but flag the last commit age beside
-  each obsolete payload ("%00", overlong UTF-8, TRACE).
-- `vision_analyze` can hit a fair-share 429; do not conclude the image is empty.
-- A post whose only link is "Comment KEYWORD for the repo/guide" has no payload
-  in `facets` and usually no author self-reply either. The resource is almost
-  always public and free elsewhere. Identify the real author from the screenshot
-  or README (an app title bar or version string often names him), then state that
-  the CTA is engagement bait, not a gate. Do not write the keyword as if it were
-  a real access step.
-- GitHub API via urllib gets 403 rate limit; switch to `gh api` immediately.
-- CJK ideographs can slip into Indonesian prose while writing fast. Run
-  `re.findall(r'[\u4e00-\u9fff]+', text)` and a dash check before delivering.
-- Write casual Indonesian with no em-dash. Replace with comma or colon.
-- Account-side work (login, install, submit) stays with the user; give steps. A sandboxed smoke test is not account-side work, but it can still write to live config: override every home-path variable the installer honors, including vendor ones such as `HERMES_HOME`, `CODEX_HOME` and `CLAUDE_CONFIG_DIR`, then check the real target directories and remove the test artifact. WHY: overriding `HOME` alone does not cover a vendor-specific variable, so the test mutates the operator's live profile.
-- Never promote a secondary writeup's payout figure to data without a primary
-  report ID or platform reward table, because aggregator headlines rotate the
-  amount while keeping the same headline shell.
-- Do not present an analogous audit finding as evidence for the payout story in
-  a methodology post. Name the differing trigger in the same sentence. WHY:
-  matching mechanism is analogy, and readers promote it into a verified case
-  the moment the caveat is omitted.
-- Flag placeholder domains, duplicated code blocks, and malformed request
-  snippets as unverified template artifacts, because those are generated
-  filler, not request evidence.
-- Do not merge a ratio from the current release with a bug from an older
-  vulnerable release into one sentence. WHY: the numbers come from different
-  dataset rows, and the combined claim overstates what either run showed.
-- Treat client-rendered KPI tiles on a page labelled live draft as provisional.
-  WHY: the tiles are computed at load time from a dataset that may still be
-  changing, so the headline can lag the shipped rows.
-- Do not accept a declared check count as coverage. Count the registered checks
-  in the config and the implemented `def _check_` methods, then verify a sample
-  at runtime. WHY: module directories, config entries, and working code drift
-  apart, and a name in a list proves nothing about a detector. For the number
-  you publish use the tool's own validator output, not a regex over the config:
-  modifiers and exclusions sit in the same list and inflate a raw `- id:` count.
-- Set the AI switch explicitly (`use_ai: false`) before judging detection. A
-  placeholder key in the example config fails closed and hides every payload
-  path, which reads like a tool with no detections instead of a misconfigured
-  one.
-- Name the ref (main or tag) beside every number in a tool verdict, the same
-  way a benchmark verdict names the config. WHY: two refs of one repo can fail
-  in different places, and a merged number describes neither.
-- Read a subcommand's handler before running it. A `verify`, `confirm` or
-  `publish` command that calls `input()` hangs forever under a non-TTY shell
-  (`wsl ... bash -lc`), which looks like a slow bug rather than a prompt; grep
-  for `input(` and pass the tool's `--yes` only when that prompt is the consent
-  gate you deliberately want to skip.
-- Never read `$?` after a pipe. `cmd | tail` reports `tail`'s status, so a
-  failed run records `EXIT=0`; capture the tool's own status with
-  `cmd > log 2>&1; echo EXIT=$?` before filtering the log.
-- Diff the README's capability claims against the CLI's `--help` subcommand
-  list. Drift in that direction usually hides a working path: a documented "no
-  manual upload path" on a tool that ships `ingest` and `watch` means the
-  intended workflow is the undocumented one, and it is often the best fit for
-  the user's own pipeline.
-- Grep the README, code and bundled docs for file, skill or module names that
-  are absent from the tree. A headline capability that is only referenced (a
-  `load_skill("x")` with no `skills/x/SKILL.md`, a diagram label "external") is
-  not shipped. Before calling it unpublished, search all refs
-  (`git log --all -- '*name*'`), the author's public repos and gists, and
-  GitHub code search for the exact filename. Then make the missing artifact the
-  adoption task instead of smoke-testing the rest and calling the claim
-  verified. WHY: docs are written ahead of code, and the dangling name is the
-  exact gap between the claim and the deliverable.
-- Test the tool's own metadata or discovery parser against the files it ships,
-  not only its unit tests. A minimal `key: value` parser that reads
-  `description: >-` as the literal `>-` strips the description from every
-  block-scalar skill; run the parser over the bundled files and count sentinel
-  values before trusting the index. WHY: the test suite exercises the parser on
-  its own fixtures, while the shipped files use the full YAML subset.
+Applies when the shared repo is already partially installed as agent skills and
+the real question is whether to sync it.
+
+1. Hash every local `SKILL.md` as a git blob and compare with the upstream tree's
+   blob sha: `sha1(b"blob %d\0" % len(data) + data)`. Report identical, changed,
+   missing. A name count alone cannot tell an adapted install from a stale one.
+   WHY: a complete 85-file local copy can still differ in 23 files.
+2. Classify the diffs by direction. Local longer than upstream means local
+   enrichment (keep it); upstream longer by more than a few lines means the local
+   copy is behind (replace it); near-equal length with a diff means an edit in
+   place. Quote line counts per skill before recommending a sync.
+3. Audit denial phrases before trusting them. `grep -rn "not installed"` over the
+   local skills tree: an older sync often claims a skill is absent while it is
+   installed. Verify against the full inventory, then fix the local line; the
+   upstream copy is usually already correct.
+4. Do not open a PR for drift the upstream does not have. Run the same grep in a
+   shallow clone first. When upstream is clean, the defect is in the local sync
+   and the fix belongs in your tooling. Only a reproducible upstream
+   inconsistency justifies a PR, and the PR should add the guard that keeps it
+   from coming back.
+5. Make any index generator byte-idempotent: run it twice and compare hashes of
+   every generated file. Preserve the line ending each file already uses, preserve
+   published order, parse YAML block scalars (`>-`, `|`) instead of storing the
+   marker, and never unescape backslashes in descriptions. WHY: a regeneration
+   that flips EOL or reorders rows buries the real change in a whole-file diff.
+6. Mixed line endings break commits. `git checkout <commit> -- <path>` writes the
+   blob into the index and bypasses clean/smudge filters, so a later `git add`
+   can keep the wrong EOL. Convert per file using the HEAD blob's own bytes and
+   verify with `git diff --stat` before pushing. Never run `git add --renormalize .`
+   on a mixed-EOL tree: it rewrites every tracked file and buries the real change
+   in a whole-tree diff.
+
+
+## Reference index
+
+| Topic | File |
+|---|---|
+| Bounty program scope post: verify the policy, not the headline | [references/verification-notes.md](references/verification-notes.md) |
+| Command-list cheatsheet: verify line by line | [references/verification-notes.md](references/verification-notes.md) |
+| Runnable security tool: smoke test before the verdict | [references/verification-notes.md](references/verification-notes.md) |
+| Pitfalls | [references/verification-notes.md](references/verification-notes.md) |

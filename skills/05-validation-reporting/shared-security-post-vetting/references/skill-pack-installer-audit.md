@@ -30,6 +30,23 @@ environment and what network calls it makes.
    telemetry default, exact write paths, and whether a manual copy of the one
    or two wanted skill folders is the lighter option.
 
+## Vendor home resolution: prove the target before writing
+
+Before running any installer that writes agent config, print the vendor home it
+will honor and confirm it equals the live profile. `HERMES_HOME` is set inside a
+running Hermes session but absent in a plain Windows shell, so an installer that
+falls back to `$HOME/.hermes` creates an unused tree on a host whose live home is
+`AppData/Local/hermes`. Verified on RTK 1.3.0: `rtk init --agent hermes` writes
+`plugins/rtk-rewrite/` plus a `plugins.enabled` entry in `config.yaml`, honors
+`--dry-run`, and its `--uninstall` removed only its own plugin and config entry
+when run against a staged `HERMES_HOME`.
+
+Sequence: `echo "$HERMES_HOME"`, run `--dry-run`, check the printed plugin and
+config paths against the real profile, install, restart the agent, then run
+`--uninstall` against a staging copy to prove the write set. WHY: the installer
+can succeed, print a friendly success line, and land in a directory the agent
+never loads, which reads as a working install in the transcript.
+
 ## Sandbox isolation
 
 - Override `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` AND every vendor

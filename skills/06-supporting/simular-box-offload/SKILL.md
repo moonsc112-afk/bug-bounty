@@ -1,7 +1,7 @@
 ---
 name: simular-box-offload
 description: "Use when offloading heavy bounty builds to cloud sandboxes."
-version: 1.0.0
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -42,6 +42,14 @@ Triggers: large monorepo / many deps, Solana/Rust builds, fuzz campaigns > ~10 m
 LightVela's Cloud Computer is a per-Bot Linux Xfce desktop reached through Explore → Management → Cloud Computer; its managed DeepSeek Harness Labs explicitly disallow arbitrary package install, custom plugin upload and raw network ports, so do not transfer that restriction to the Hermes desktop without checking it. Messaging-channel control of that Bot is an indirect bridge, not a tool-call replacement for `mcp_box_*`.
 
 GPU helps hashcat/LLM work only — forge/Echidna are CPU-bound. Colab/Kaggle facts verified Nov 2026 (Google FAQ + user measurements). Credit-based offers are volatile state: re-verify specs/promo before recommending, and vet the ToS promo-credit clauses per `promo-deal-verification`.
+
+## Windows-only validation
+
+Simular Box and the Docker Agentic Platform templates are Linux. Neither can execute a Windows MSI or PE, so do not schedule a Windows installer test there and wait for Wine to approximate it. Windows Installer service context and `CreateProcess` search order are the thing under test.
+
+Use a private GitHub repo with a `windows-latest` workflow for the cloud Windows runner: checkout, download the installer, build the marker payload with `csc.exe`, run `msiexec /qn /l*v`, and upload markers plus log as artifacts. Pushing `.github/workflows/*` requires the `workflow` OAuth scope. A token with only `repo` is rejected with `refusing to allow an OAuth App to create or update workflow`. Check `gh auth status`, then run `gh auth refresh -s workflow` and have the operator approve the device code at `https://github.com/login/device`.
+
+The runner is an administrator, so a marker proves the elevated custom action resolved the planted binary; it does not prove the standard-user UAC path. Confirm that in a disposable Windows VM before reporting the LPE.
 
 ## Access paths
 

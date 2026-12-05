@@ -8,6 +8,11 @@ into a verdict.
 
 ## 1. Target app (stdlib only)
 
+Canonical implementation: `scripts/lab_target.py` (`--port`, `--base`, `--slow`,
+`--sql-error`). It is the recipe below, already parameterised. Verify it with
+`scripts/lab_verify.py` (13 checks), and prove the whole harness with
+`scripts/selftest.py` before you trust any verdict it helps produce.
+
 A `ThreadingHTTPServer` on `127.0.0.1:8899` with one handler, plus a request log
 (`method`, `path`, user agent) so coverage can be counted independently of the
 tool's own counters.
@@ -48,6 +53,10 @@ stay present:
 - `verify_ssl: false` for a local http target.
 
 ## 3. Running it (WSL from Windows)
+
+Shortcut: `python scripts/lab_verify.py --spawn --port 8899 --base /root/lab`
+starts the target, checks all 13 ground-truth behaviours, and reports which one
+broke. Use the commands below when you need the target to stay up for a scanner.
 
 Write a runner script and launch it, do not inline a long pipeline:
 
@@ -102,6 +111,23 @@ Score sheet to fill before writing the verdict:
 
 Also record: total findings, duplicate count per finding, request count, and
 whether the report carries the raw request that produced each finding.
+
+### Harness gotchas that cost reruns
+
+- Put the traversal target file OUTSIDE the app's base directory. A secret
+  written next to the app is readable without any traversal, so a 200 proves
+  nothing and a correct app still fails the check. Write it one level up and
+  request `../name`, then confirm the in-base read and the out-of-base read
+  return the same 200 but different content.
+- `urllib.request.urlopen` follows 302 automatically, so an open-redirect
+  assertion sees the final 200 and no `Location`. Use an opener whose
+  `redirect_request` returns `None`, then assert `302` plus the header value.
+- Serve the seed URL with a parameter (`/?q=hello`) when the crawl only keeps
+  discovered links. With a bare `/` in `quick_scan` the scanner can test only
+  the seed and still print success.
+- Classify the finding mix before scoring detection. On a stdlib lab, missing
+  header checks fire once per URL per header and can be 90%+ of the output;
+  report the real-finding ratio, not the raw total.
 
 ## 5. What the score means
 

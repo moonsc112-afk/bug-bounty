@@ -22,7 +22,15 @@ The identifiers below belong to one sandbox and can expire. The durable part of 
 - RPC via Console port forwarding: `https://8545-001m80y0mm52zy1efa6d6n96tb2.sbx.sandboxes-cloud.docker.com` (chain id `0x509f455`, client `reth/v2.8.1...base/v1.6.0`).
 - Port-forward URL is public, no Docker auth: devnet use only, never put real keys on it.
 - Hermes MCP servers already configured: `everest-devnet` (5 RPC tools, env `EVM_RPC_URL`), `docker-gateway` (80 tools, OAuth, mostly Notion), `sbx-control` (6 lifecycle tools, wraps local `sbx` CLI).
-- `sbx` CLI v0.54.0 installed at `C:/Users/TUF-GAMING/AppData/Local/DockerSandboxes/bin/sbx.exe`, Docker login done (account `yora13`).
+- `sbx` CLI v0.54.0 installed at `C:/Users/TUF-GAMING/AppData/Local/DockerSandboxes/bin/sbx.exe`, Docker login done (account `yora13`). WSL may not have `sbx` on `PATH`; invoke the `.exe` from the Windows shell or add its directory.
+
+## Cloud access prerequisite
+
+Cloud creation is gated by the Docker Agentic Platform pay-as-you-go subscription on the same personal account used by `sbx login`. Verify with a real create before planning a long campaign. `resource_exhausted: Sandbox creation and start are disabled for this account` means cloud access is not active, not that the requested shape is unavailable. Active compute credit does not prove access: grants can show a balance while **Active subscriptions** has no Docker Agentic Platform entry, so check that page before retrying. Test the smallest shape (2 vCPU / 4 GiB) to separate an account block from a shape restriction; the same disabled error at that size confirms account-level. Restarting an expired 16 vCPU sandbox by name also fails under that block. Activate at https://agentic-platform.docker.com/ with that account, follow **Go to Docker Billing**, complete checkout, then confirm Docker Home > **Billing** > **Active subscriptions** > **Docker Agentic Platform**. An expired 16 vCPU sandbox is not a substitute; the xl shape is `--cpus 16 --memory 32g`, and a 24-hour run needs `--ttl 24h`:
+
+```bash
+sbx --cloud run -d --new --name <name> --cpus 16 --memory 32g --ttl 24h --on-timeout stop shell
+```
 
 ## Lifecycle control
 
@@ -36,9 +44,41 @@ Use `sbx-control` tools (or the CLI directly):
 
 `--name` also restarts a sandbox whose TTL has expired: `sbx --cloud run -d --name <name> shell` reports "reusing the existing sandbox" and comes back with the same ID in seconds, keeping its workspace. Check `sbx --cloud ls --format json` for the status, restart, then extend the TTL in the same breath; the restart resets the remaining TTL to about an hour. Do not create a fresh sandbox just because the listed expiry time has passed.
 
-`stop` takes about 6 minutes to reach `stopped`; while it is `stopping`, resume is refused. Poll `sbx --cloud ls --format json` after stopping: one call can leave a sandbox in `stopping` for minutes, and a second `stop` may be needed. While `stopping`, exec is refused and TTL is paused, so it is already not running. Do not force-remove a stuck sandbox just to change the label; removal deletes its workspace. Report the status and let the operator decide. `run -d` restarts in ~3s with the same ID and port URL, and the devnet inside resumes. Resume resets TTL to ~59m, so extend it right after. Always re-verify `eth_chainId` after a lifecycle change.
+`stop` takes about 6 minutes to reach `stopped`; while it is `stopping`, resume is refused. Poll `sbx --cloud ls --format json` after stopping: one call can leave a sandbox in `stopping` for minutes, and a second `stop` may be needed. While `stopping`, exec is refused and TTL is paused, so it is already not running. Do not force-remove a stuck sandbox just to change the label; removal deletes its workspace. Report the status and let the operator decide. `run -d` usually returns in seconds, but a sandbox stopped for days can sit in `starting` for tens of seconds to a few minutes, and the launch command itself may time out (180s) while the sandbox is still starting. Poll `sbx --cloud ls --format json` for `running` instead of re-issuing the launch. Resume resets TTL to ~59m, so extend it right after. Always re-verify `eth_chainId` after a lifecycle change.
 
 **If a needed sandbox is still `stopping` and the job is time-boxed, launch a fresh dedicated sandbox with a NEW `--name` instead of waiting out the stop.** Resume is refused until the stop completes, while a fresh shape starts in seconds. Leave the old sandbox to finish stopping and keep its workspace; a fresh 30 GB sandbox is cheaper than losing the run. This is distinct from an expired TTL, where restarting the same name is correct.
+
+## Geo-fenced targets: country exit from the sandbox
+
+A cloud sandbox has no region flag (`sbx --cloud run` exposes only `--cpus` and
+`--memory`), and its egress is not the target's country. A local DNS failure or
+a failed fetch from the sandbox proves nothing about reachability.
+
+1. Test DNS and TLS separately. A direct connection to the resolved IP with the
+   correct SNI can still fail at the handshake (`tlsv1 alert access denied`),
+   which is a network-layer geo-block, not a missing record. Only a successful
+   fetch from an in-country exit proves the target is reachable.
+2. Install Tor from Debian: allow `deb.debian.org:80` and `deb.debian.org:443`
+   in the sandbox policy, run `apt-get update`, then `apt-get install -y tor`.
+   The Tor Project apt key URL can 404 and is not required.
+3. Run Tor as the `agent` user with `SocksPort 9050`, `ExitNodes {cc}`,
+   `StrictNodes 1`, and a `DataDirectory` owned by `agent`. Running it as root
+   against an agent-owned data dir fails with "Couldn't create private data
+   directory".
+4. Keep it alive by running `exec tor -f <torrc>` in a foreground Hermes
+   background terminal. A detached `setsid nohup` or `tor --RunAsDaemon 1`
+   launched through `sbx --cloud exec` dies when the exec stream closes; the
+   background terminal keeps the stream open and the daemon alive.
+5. Route requests through `curl --socks5-hostname 127.0.0.1:9050` so DNS is
+   resolved at the exit. Verify the exit country from the host with
+   `ipinfo.io/<exit-ip>/json`, not through Tor (the lookup service can 403 the
+   exit).
+6. The default deny-all policy blocks Tor relays and package mirrors. Add the
+   exact hosts when known, or widen only the recon sandbox to `**` and remove
+   the rule after the pass.
+7. Tor is for recon and light checks. A persistent auth flow or a parallel race
+   test belongs on an in-country VPS. Hostnames behind a second internal DNS
+   layer can still return `000` through Tor even when the main host works.
 
 ## Two sandboxes or two Docker accounts without tool collisions
 
@@ -50,7 +90,7 @@ Use `sbx-control` tools (or the CLI directly):
 
 **`sandbox_resume` must resolve the sandbox name from the id.** Restart with `run -d --name <agent>/<name> <agent>`, where `name` and `agent` come from `sbx --cloud ls --format json`. A hardcoded `--name` restarts the wrong sandbox as soon as a second bridge exists.
 
-**A second Docker account gives one live account at a time on this host.** For genuinely concurrent accounts, use a separate Windows user (own Credential Manager) or leave the second account's lifecycle in the web UI while the local CLI stays on the first. `docker-gateway` is a per-user gateway URL (`usergw-...`), so a second account needs its own entry name and an OAuth login done in a private window. Do not run `sbx logout` to switch: it clears the login and stops local sandboxes.
+**A second Docker account gives one live account at a time on this host.** For genuinely concurrent accounts, use a separate Windows user (own Credential Manager) or leave the second account's lifecycle in the web UI while the local CLI stays on the first. `docker-gateway` is a per-user gateway URL (`usergw-...`), so a second account needs its own entry name and an OAuth login done in a private window. To switch to the account that owns the target, `sbx logout` then `sbx login` is required: `sbx login` alone only reports the existing username. Logout hides the old account's cloud sandboxes (they are not deleted) and stops local sandboxes, so warn the operator first. A cloud ID copied from a browser session stays invisible until the CLI is on that account; `sbx --cloud inspect` returning `sandbox ... not found` means an account mismatch or a demo page, not a deleted sandbox.
 
 ## Rules
 
@@ -83,6 +123,10 @@ drvfs while the same build finishes normally on ext4, and that stall is easily
 mistaken for a need for more RAM or a bigger cloud sandbox. Let rustup honour
 the repo's `rust-toolchain.toml`; it installs the pinned nightly and wasm
 targets automatically.
+
+**Decide the switch on CPU time, and export the working tree before killing anything.** When a local drvfs build looks slow, check whether it is advancing (compiler children rotating, artifact timestamps moving) before moving it to the sandbox: a sandbox rebuild is a full cold build, so switching mid-build only pays when the local one is genuinely blocked. If it is, save the tested change as a patch first (`git diff -- <paths> > <patch>`), then clone the pinned commit inside the sandbox and `git apply` it, so the sandbox exercises the same code instead of a retyped copy. WHY: killing a progressing build discards the only build state you had, and a hand-retyped test can silently differ from the reviewed one.
+
+**For a Java/Maven project, install the JDK and Maven explicitly; the fresh shell kit has neither.** Adoptium's API is often blocked, so pull the Temurin 25 Linux tarball from its GitHub release; Maven from Maven Central. Before building a published source snapshot, inspect the pom for `system`-scope jars, generated OpenAPI `<inputSpec>` files and proprietary packages (for example `CryptoServerAPI`/`CryptoServerCXI`): missing entries mean the snapshot is not buildable, not that the sandbox is broken. Do not stub proprietary crypto jars to force a green build. Recipe and exact commands: `references/java-maven-build.md`.
 
 **For a Rust workspace, prove the reviewed crate with `cargo test -p <crate>` before any full workspace build.** Clone at the pinned commit, let rustup honour `rust-toolchain.toml`, launch detached with a log and a done marker. WHY: a crate-level test validates the security review with a fraction of the dependency graph, while a full workspace build pulls unrelated heavy crates and can fail for reasons outside the audited code.
 

@@ -76,6 +76,13 @@ This keeps full report bodies out of the chat while preserving exact field value
 Tokens last 30 days and do not refresh. Expired tokens: repeat the steps. `auth_request_otp` and
 `auth_verify_otp` are an alternative to the settings page for obtaining a token.
 
+## The key can vanish from the default `.env`
+
+If `hermes mcp test mantis` reports `${MCP_MANTIS_API_KEY} ... is not set in this profile's .env`,
+check other profiles' `.env` files (`profiles/*/.env`) for a still-valid copy before asking for a new
+token. Verify it with `whoami` against the MCP endpoint, back up the current `.env`, then append the
+line. Hermes rewrites of the default `.env` have dropped this key while keeping the other entries.
+
 ## Reporting through the JSON-RPC workaround
 
 Before drafting, call `get_bounty` and read `bounty.inScopeRules`, `outOfScopeRules`, `knownIssues`, `rewards`, `assets[]` and the full `description`. The response wraps the record under a `bounty` key. The MCP record is authoritative and is often stricter than the rendered page (for example excluding code that is not deployed on mainnet or markets that are not endorsed); `bounty.assets[].id` supplies `assetId`. Two gotchas: `knownIssues` can be an empty array while the real numbered exclusion list lives in `description` markdown, so never declare a finding novel from `knownIssues` alone; and `assetId` must be the matched `assets[].id`, never the contract address, so lowercase-compare each affected address against `assets[].identifier` and pass the id.
@@ -104,7 +111,7 @@ After a submission changes status, call `list_status_history`, not just `get_sub
 
 ## Monitor pitfall: `ERROR:KeyError` means API outage, not a status change
 
-`scripts/mantis_status.py` (and similar one-line monitors) catch every exception and print `ERROR:<ExceptionName>`.
+A one-line status monitor you keep outside the skill (any path; none ships here) catches every exception and prints `ERROR:<ExceptionName>`.
 When the Mantis API backend is down, every authenticated `tools/call` returns HTTP 500
 `{"error":{"code":"internal_error","message":"Unexpected server error"}}`, so `d["result"]` raises
 KeyError and the monitor prints `ERROR:KeyError`. Read that as an outage signature, never as a triage event,

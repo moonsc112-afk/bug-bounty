@@ -1,7 +1,7 @@
 ---
 name: x-media-extract
 description: "Use when an X post's payload is in media, not text."
-version: 1.0.0
+version: 1.0.2
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -28,6 +28,12 @@ is empty.
    share junk from the URL first). Cross-check with
    `curl -sL https://r.jina.ai/https://x.com/<handle>/status/<id>` for the
    Conversation section. x.com itself is a 403 wall, do not debug a browser.
+   A post behind X's "Sensitive Content, only available in the X app" gate
+   still returns its full text and media through the mirror;
+   `possibly_sensitive: true` is a flag, not a restriction. The Jina render of
+   that same URL returns only the gate stub with no post text, so for a gated
+   post the mirror is the primary route, and a missing Conversation section is
+   the gate rather than a deleted post.
 2. Verify the mirror returned the requested `tweet.id`. A 200 response can
    still be a different post.
 3. Inventory `tweet.media.all[]` for photos, `tweet.media.videos[]` for
@@ -43,7 +49,12 @@ is empty.
    are a service fault, not a bad image.
 6. Video: sample frames with ffmpeg. For a 15s clip listing 10 numbered items,
    `fps=2/3,scale=360:-1` yields one item per frame. For a 60s promo, start at
-   `fps=1/3`. Make a contact sheet for vision when it works.
+   `fps=1/3`. Make a contact sheet for vision when it works, then pull two or
+   three full-resolution frames for the judgment calls: `ffmpeg -y -ss 0.5 -i
+   v.mp4 -frames:v 1 hi_a.png`, one file per timestamp, because the seek skips
+   decoding the rest. Do not reach for `select=eq(n,...)` plus `-vsync 0` to
+   pick frames: builds that dropped `-vsync` reject the whole command with
+   `Unrecognized option 'vsync'`, and the seek form is faster anyway.
 7. OCR fallback (Windows): upscale frames to at least 1080px wide with ffmpeg
    `scale=1080:-1` or PIL/LANCZOS plus a contrast boost, then run
    `scripts/windows_ocr.ps1 -Path <frame.png>`. Pass a native backslash path
@@ -62,10 +73,15 @@ is empty.
    graphic under about 900px wide is OCR'd at 3x LANCZOS, because its body text
    is ~10px and the native pass confuses `l/I/1` and mangles accents.
 8. Reconcile: dedupe lines across frames, rebuild numbered lists, mark guessed
-   words `[OCR]`. Compare against `tweet.text`. If the on-screen text repeats
-   the body verbatim, report "no extra payload" instead of inventing hidden
-   terms. Check every printed date against the current date and call expired
-   deadlines expired.
+   words `[OCR]`. Compare the whole transcription against `tweet.text`, not just
+   the headline list: a graphic can repeat the caption's main list and still
+   carry side panels, an author credit, or a second concept the caption dropped,
+   and those are the extra payload. If the artwork adds nothing beyond the body,
+   report "no extra payload" instead of inventing hidden terms. Run the check in
+   both directions: when the caption claims a figure, a role or a method that the
+   transcription never contains, report the caption as unsupported by its own
+   image and quote the two side by side. Check every
+   printed date against the current date and call expired deadlines expired.
 9. Provenance: cite media text as OCR from a live mirror render, keep `[OCR]`
    markers, and attribute numbers and deadlines to the poster as claims.
 
@@ -78,6 +94,28 @@ is empty.
 - `scripts/windows_ocr.ps1 -Path <image>` is the offline OCR fallback using
   Windows.Media.Ocr. It needs no tesseract or Python package.
 
+## Reading a "gameplay" clip
+
+A viral clip that looks like gameplay is usually an AI or composited concept,
+not a build. Decide which before describing it as a game, and report the
+poster's enthusiasm as their claim.
+
+- Crisp HUD text with a misspelling (`ACHIVEMENT`) points at a post-production
+  overlay: engine UI and UI kits do not misspell their own strings.
+- A minimap, route line or star rating with no functional level geometry
+  behind it is decoration, and a score that only counts up confirms a mock.
+- Photographic bokeh and natural skin tone mean footage; a subject that sits
+  crisper than the skin it rests on, with edges that do not take the same
+  light, reads as a CG insert.
+- Compare two frames a few seconds apart: hair that morphs, features that
+  drift, or anatomy that changes between frames is generation, not animation.
+- Attribution: when the repost caption itself asks who made it, the poster is
+  a distributor, not the author. Name the poster and the mirror, call the
+  original unverified, and never assign authorship from adjacent posts.
+- End on the real playable equivalent when one exists (Mister Mosquito on PS2,
+  Mosquito Simulator on Steam) so a fake clip is not left as the definition of
+  the concept.
+
 ## Pitfalls
 
 - An empty `text` plus a populated `media` object is a media-only post, not a
@@ -87,8 +125,9 @@ is empty.
   in Conversation.
 - fxtwitter `media.videos` and vxtwitter `media_extended` are the two mirror
   shapes. Do not assume `media_extended` on fxtwitter.
+- A caption can outrun its image. Check each factual claim in `tweet.text` (an amount, a job title, a background, "without learning to code") against the transcription before summarising the post: a screenshot of an interview-tips thread cannot support a six-figure job claim, and that mismatch is the finding. WHY: these accounts recycle whatever headline performed and attach any screenshot to hand, so caption and image often come from two different stories.
 - A quote card can be the entire payload. Transcribe the quotation verbatim, label it as advice or method intel, and state plainly that no technical payload exists; do not mine it for hidden exploit steps. Why: a branded quote card from a researcher reads like a technical clue, but its text is often career or process advice.
-- A thread whose images are only labelled flow diagrams restates the text as boxes. After transcribing them, report "no extra payload" instead of mining the box labels for hidden commands. Why: the diagram adds framing, not a procedure, and invented steps from labels overstate the source.
+- A flow diagram usually restates the caption as boxes, but its side panels are where the extra payload sits. After transcribing it, check the adjacent panels, the author credit and any concept the caption omits before reporting "no extra payload"; transcribe those and report the posting caption as the truncated copy. Why: a reposter writes the caption while the artwork belongs to the credited author, so the panels can name current platform features the caption never mentions. Do not mine box labels for hidden commands either way.
 - An attachment that OCRs to site chrome (navigation labels, a sidebar tool
   menu, breadcrumbs) plus the linked page's own section headings is a
   screenshot of that page, not a second payload: transcribe it, report "no
@@ -96,6 +135,16 @@ is empty.
   WHY: a screenshot of the destination reproduces its nav and sidebar, so
   treating those labels as extra intelligence invents content the post does
   not carry.
+- A two-column command table does not OCR in row order: commands and
+  descriptions come back as separate runs, so pair them from the rendered
+  image. Then confirm spelling by cropping one band of rows, upscaling 2x and
+  running `windows_ocr.ps1` on it. The vision model quietly corrects garbled
+  tool names (`npdusa` to medusa, `croqbar` to crowbar, `fuzz` to wfuzz), so a
+  clean transcript is not evidence the artwork is clean. Why: those glitches
+  are the payload's real defect, and copy-paste fails on exactly the lines a
+  vision read makes look fine.
+- When the artwork carries a count ("88 combos", "10 attacks"), verify it as
+  items per slide times slides before transcribing content.
 - `vision_analyze` can time out on a contact sheet and on single frames. Do
   not keep resizing and retrying past three tries; switch to local OCR. A dense
   4K chart (20+ labels, log axes) timed out at full size and again at 1600px,
@@ -112,6 +161,14 @@ is empty.
   from the source's. WHY: these cards recycle the article's bullet points, so
   the practical blocker (sandbox, tooling, operational cost) lives in the
   article, not in the card; presenting the card alone overstates its payload.
+- A numbered card carousel arrives as one tall strip per slide (a 640x4000
+  JPEG is normal), not as a small card. OCR the strip at native resolution; a
+  plain `Image.open(path).convert("RGB").save(new_path)` under a fresh filename
+  is the input that works, and upscaling a legible strip adds nothing. Read repo
+  slugs and tool names from the live page or the mirror JSON, never from the
+  transcript: OCR renders `vercel-labs/skills` as `vercet-tabs/skitts` and
+  `flowkit-labs` as `ftowkit-tabs`, and a digest built on those strings points
+  the reader at repos that do not exist.
 - `windows_ocr.ps1` sometimes fails with `Exception calling "Wait"` and a null
   stream on a file that exists. Re-save the crop under a new explicit filename
   and rerun; do not debug the engine, the failure is in the file-resolution

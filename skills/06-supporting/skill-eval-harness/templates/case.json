@@ -1,0 +1,14 @@
+{
+  "id": "skill-01",
+  "skill": "skill-name",
+  "title": "one rule",
+  "input": "user prompt with a fixture path and enough context to answer",
+  "fixtures": ["fixtures/example.md"],
+  "checks": [
+    {"type": "contains_any", "values": ["expected phrase", "sinonim"], "label": "must do"},
+    {"type": "contains_all", "values": ["phrase one", "phrase two"], "label": "both required"},
+    {"type": "not_contains_any", "values": ["bad claim only a wrong answer makes"], "label": "gate"}
+  ],
+  "min_pass": 2,
+  "source": "skill-name, section or rule"
+}
