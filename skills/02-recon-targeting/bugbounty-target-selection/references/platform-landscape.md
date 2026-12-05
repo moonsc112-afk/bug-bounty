@@ -26,6 +26,7 @@ not another list of the same five names.
 | Firedancer | Self-hosted Solana core | C/Rust | KYC; 1 SOL non-refundable | USDC payout |
 | Intigriti / YesWeHack | Web2 bounty platforms | Web/API | Application gates on many | Pivot only, not smart contract |
 | huntr | AI/ML OSS bounties | AI/ML | Challenge rules | Cash prizes, not smart contract |
+| Standoff 365 | Vendor bounties (RU segment) | Web/App/API, RU infra | Russian tax status ИП/self-employed per program; separate foreign-citizen route via Konsol | RUB; base program plus focused НС track; SPA pages |
 
 ## Dead or not a platform
 
@@ -48,6 +49,48 @@ not another list of the same five names.
 - **CodeHawks**: `https://codehawks.cyfrin.io/contests`; read each card's status (`Judging`, `Ended`, `Public`) rather than assuming a listed contest is open.
 - **Sorona**: `https://sorona.xyz/programs`; each programme page states the underlying reward and the uplift.
 - **Anza**: `https://bounty.anza.xyz/`; **Firedancer**: `https://bounty.firedancer.io/terms.html`.
+
+## Standoff 365 (RU segment)
+
+Operator: JSC Positive Technologies. Program pages live at
+`https://bugbounty.standoff365.com/en-US/programs/<slug>`; the governing terms
+are `https://standoff365.com/en-US/regulation-on-contests` plus the per-program
+page. Bounties are paid in RUB through Konsol, within 30 days of a positive
+assessment, with taxes withheld per Russian law.
+
+- One vendor can publish two slugs: a base program (`/programs/<vendor>`, full
+  severity table) and a focused "cyber trial" track (`/programs/<vendor>_ns`,
+  НС = недопустимые события) that pays only a few named outcomes, for example
+  full takeover of a supplied test seller account, full takeover of a test
+  customer account, or unauthorized financial gain with a control transaction
+  and a scalable-damage floor. The focused page explicitly routes every
+  non-matching finding back to the base program, so file the report against the
+  slug whose acceptance criteria it meets. Price the base severity table
+  separately from the focused track's headline maximum.
+- Gate: the program text can require Russian tax status (`ИП`, or self-employed
+  under the Professional Income Tax regime). The platform help center documents
+  a separate "Foreign citizen" payout path (Settings, Payment details, Foreign
+  citizen, phone, Konsol registration, sign contract, accept task, sign act),
+  but a platform-level route does not override a stricter program rule. Quote
+  the program's own sentence and have the operator confirm eligibility in the
+  account instead of resolving it from the help center alone.
+- Duplicate risk: these vendors are heavily hunted. `hackadvisor.io/programs/<id>`
+  publishes total paid, report and submission counts, average reward,
+  last-90-day paid and hunter reviews for RU-segment programs, which is the
+  fastest way to price a "fresh scope, no duplicates" claim. Cross-check it
+  against the program page's own launch date.
+- Reading the page: it is a client-side SPA with no server-rendered policy (the
+  HTML is a shell carrying base64 fonts). A headless/cloud browser and the Jina
+  reader can both land on "Site maintenance in progress" while a text extractor
+  or a search-engine snippet still returns the full policy. When a reader
+  truncates a section (the AI/LLM clause is commonly cut), query the exact
+  section heading and read the engine's cached snippet, then cite the program
+  page as the source.
+- AI/LLM clause: these pages often permit a language model as an aid to the
+  researcher's own analysis while rejecting templated reports without verifiable
+  steps as Spam or "not a vulnerability", and treat repeated submission (for
+  example 10 or more) as abuse that can restrict the account. Keep the PoC and
+  reproduction human-verified.
 
 ## Re-verification commands
 

@@ -24,11 +24,11 @@ One router for a full engagement. It does not duplicate any phase skill: it name
 
 | Phase | Owner skill | Artifact to produce | Gate forward |
 |---|---|---|---|
-| P0 Target | `bugbounty-target-selection`, `bounty-target-verdicts` | Gate sheet: rep, KYC, PoC rule, payout band, every payer program and its root-cause routing, prior verdicts, freshness | All recorded, and not already parked at HEAD |
+| P0 Target | `bugbounty-target-selection`, `bounty-target-verdicts` | Gate sheet: rep, KYC, PoC rule, payout band and its calculation (cap vs floor, computed funds at risk), every payer program and its root-cause routing, prior verdicts, freshness | All recorded, and not already parked at HEAD |
 | P1 Scope | `chain-scope-guard` (contracts) or the live brief transcript (web2) | `scope.json` with every in-scope id and rule | `--audit` passes; a three-line quote of the accepted-impact clause |
 | P2 Recon | `new-feature-bug-hunt`, `web-api-bounty-hunt` | Asset and entry-point inventory, code age, deployment map, local-vs-deployed delta when a deployment exists | One inventory row per scope entry; every instruction or route present in only one of repo/deployment recorded |
 | P3 Hunt | `evm-bounty-source-audit` or `web-api-bounty-hunt`, spokes only as routed | Test matrix plus coverage ledger (`redteam-mindset`) | All sweep classes recorded |
-| P4 Validate | `finding-validation-gate` | Gate sheet per candidate, microscope on the strongest | Every survivor has a PoC or a named park condition |
+| P4 Validate | `finding-validation-gate` | Gate sheet per candidate, microscope on the strongest, one duplicate-confidence line per candidate against the program's paid and accepted findings | Every survivor has a PoC or a named park condition, and no candidate above half duplicate confidence is deepened without a verified differentiating fact |
 | P5 Evidence | `evidence-hygiene` | Redacted screenshots, sanitized HAR or tx bundle, SHA256 manifest | Manifest verifies, secret scan clean |
 | P6 Deliver | `report-writing`, plus `bugcrowd-reporting` on Bugcrowd | Paste-ready draft plus an audited send kit shown to the operator | Every kit item matches current status; operator approves; submission ID recorded |
 
@@ -42,10 +42,19 @@ One router for a full engagement. It does not duplicate any phase skill: it name
 ## Agent-driven PoC loop
 
 When an agent runs P2 to P4 semi-autonomously, use
-`references/agentic-poc-pipeline.md`. It maps the BinChomp pattern (deterministic
+`evm-bounty-source-audit: references/agentic-poc-pipeline.md`. It maps the BinChomp pattern (deterministic
 evidence collection, model reasoning, clean-room verification gates, reflection
 after failure) onto the existing phase artifacts. The router still owns the
 gates; the reference only details the inner loop.
+
+When that loop spans sessions or lanes, pick the model per role instead of one
+model for the whole engagement: the lead keeps scope, hypotheses and severity,
+bulk lanes run mechanical work, and the judge runs in a separate process on a
+different model. Load the `hermes-agent` skill's "model routing and real token
+cost" reference for the role table, per-role pinning commands and the real token
+bill. WHY: a
+bulk lane that decides severity prices its own work, and a judge sharing the
+author's thread repeats the self-grading failure the gates exist to catch.
 
 ## Send-backs
 
@@ -101,7 +110,11 @@ gates; the reference only details the inner loop.
 - Account steps (signup, KYC, deposit, public submit) belong to the operator; hand them a numbered list, never a paragraph.
 - A program rule requiring the operator to personally validate the finding and run the PoC is a P6 gate, not a P3 blocker: continue the read-only hunt, build PoCs and drafts, and mark P6 blocked with the operator's own validation as the named unblock. Public submission stays with the operator by default; the per-report explicit-submit exception and the read-back verification live in `finding-validation-gate` and the platform skill.
 - A parked verdict in `bounty-target-verdicts` reopens only on new code touching the parked surface, checked by commit date.
+- A P1 group that verifies negative is not a target-level park while the scope payload lists newer untested deployments. Mark the group closed, keep the target active or partial, and list the untested groups by their asset `addedAt` date. WHY: the rendered scope table hides most assets, so the visible group is rarely the newest, and a PARKED label on a live multi-chain target stops the next session from opening the freshest surface.
+- When a register entry is known-wrong but the register's SKILL.md is over the size cap and refuses the patch, write the correction as a topical reference under that skill and name it in the close-out. Do not leave the stale entry as the only record and do not append an UPDATE block to a file that cannot take it.
 - At P0, map every program that can pay the root cause when the target is an app wrapper over a base protocol. Read each program's `contactRules`: app-owned bugs go to the app program, base-owned bugs to the base program, and a base bug is not a duplicate of an app bug. Record the routing sentence next to the gate sheet. WHY: a valid finding sent to the wrong payer is a zero, and the app page may explicitly redirect base-layer findings.
+- Before starting any operator-selected target or phase, run a prior-work check even when the operator did not ask: search `E:/audit` for the protocol slug and every in-scope address, and `C:/Users/<user>/Documents` for `<protocol>-*audit*.md`, `*-vetting*.md`, `*-verdict*.md`, and `engagement*.md`, plus `bounty-target-verdicts`. A prior full pass (deep audit, legacy audit, verdict) makes the selected option a duplicate: report which session did it and its finding status, then skip it or narrow to the untouched delta instead of re-running the sweep. WHY: this operator's tree holds hundreds of engagements and parallel sessions write deep-audit notes to Documents, so a target that looks fresh can already be closed.
+- At P0, read the program's reward calculation, not only the maximum bounty. A table number can be a cap, not a floor: "Critical pays 10% of funds affected, max USD 2M" has no USD 2M minimum TVL. Compute funds at risk from positions or the protocol's own market state, not from one token balance at an assumed address. Park only when the page itself states a minimum funds-at-risk threshold or the impact is unreachable. WHY: a cap read as a floor produces a false park and closes a live Critical-eligible target.
 - Do not skip P0 to save time on a listing badge: listing age is not code age.
 - Never park an in-scope program as unauditable for lack of source before searching the local audit corpus, the SDK IDL, and public forks whose shipped release artifact hashes to the live code hash. A private repository still leaves public audit PDFs, and those name the functions, file paths, patch identifiers and acknowledged-versus-resolved status; that is enough to rank a live hunt without the source tree. WHY: "no public repo" is a statement about git access, not about the amount of specification or hash-verifiable source available, and a parked lane with an unread audit is a coverage hole that survives into later sessions.
 - When the operator asks what else can be dug while one lead is blocked, answer with a ranked shortlist of in-scope surfaces tied to scope groups and expected impact, name the first surface to open, and offer a numbered pick. When they answer with several numbers or an all-of-them instruction, execute every selected branch in order with one repo copy per branch and a shared coverage ledger instead of re-asking. WHY: a broad question without a ranked queue turns into a vague inventory, and this operator answers short number strings and expects all of them done.

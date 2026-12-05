@@ -15,6 +15,24 @@ Google Forms, `FB_PUBLIC_LOAD_DATA_` blob:
 
 Fillout, Typeform and app-hosted forms are client-side. If the served HTML has no question payload, use the browser and read the rendered fields; do not infer the fields from the program page.
 
+## Form provenance: wrapper pages and where the data goes
+
+A forwarded 'apply here' link is often not the sponsor's page but a wrapper built on a no-code or AI app builder. Settle provenance before reading fields.
+
+- Grok Build publishes user apps on `<name>.grok.me`. The raw HTML loads `https://grok.com/grok-app-builder/extensions.js` and carries `data-project-id`; any SuperGrok Heavy subscriber can publish one. A grok.me subdomain named after a program is user content, not an X/SpaceXSI property, however official the copy looks.
+- Capture the real submission target instead of trusting the page. In the browser, hook `window.fetch`, `XMLHttpRequest.prototype.open` and `HTMLFormElement.prototype.submit`, fill every field with dummy values (fake name, `example.com` email, dummy handle), click the submit control, then read the captured URL. A wrapper can post straight to `docs.google.com/forms/d/e/<id>/formResponse` with `mode: 'no-cors'`; its own 'We got it' screen is local UI, not proof the sponsor received anything.
+- Read the destination form's `FB_PUBLIC_LOAD_DATA_[1][0]` intro. It usually names the form's real origin, for example 'Thank you for attending <event>'. An event-attendee form republished as a public application is not an application route for everyone.
+- Keep two verdicts separate: 'wrapper is third-party' does not prove 'form is malicious', and 'the form may be genuine' does not make the wrapper official. What the user risks is sending name, email and handles to an unverifiable owner who can also change the page later.
+- Never send real data in a probe; dummy values only.
+- For X help and legal pages, `web_extract` can return the policy text when curl, Jina and a headless browser all get the Cloudflare interstitial.
+
+## Invite-only and period-based creator programs
+
+- An invite-only pilot has no public application form. The official route is in-product (Creator Studio, Programs tab) or a notification/email sent directly to selected creators. A public form promising to 'add' uninvited creators is an event overflow list or a lead harvester; label which one is verified.
+- Read the program period start, end and enrollment cutoff from the help page or terms, and compare with today. A forwarded post can recycle a pilot whose first enrollment closed weeks earlier, leaving only discretionary future periods.
+- Where the terms say the bonus is set by follower band and shown only in the invitation and Creator Studio, every public amount is unverified. Press reports quote a ceiling, and creator screenshots describe one band, not the rate table. Quote the official sentence and label the rest as reported.
+- 'Fast-track into <other program>' is often genuine in the help page, but the other program's own gates (followers, impressions, subscription, country) still govern ongoing earnings. Separate the pilot bonus from the recurring program's eligibility bar.
+
 ## Portfolio gate classification
 
 Classify each program into one of four states, because "no portfolio required" is answered by the form, never by the program page:

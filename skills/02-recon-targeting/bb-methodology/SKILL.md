@@ -1,6 +1,7 @@
 ---
 name: bb-methodology
-description: Use at the START of any bug bounty hunting session, when switching targets, or when feeling lost about what to do next. Master orchestrator that combines the 5-phase non-linear hunting workflow with the critical thinking framework (developer psychology, anomaly detection, What-If experiments). Routes to all other skills based on current hunting phase. Also use when asking "what should I do next" or "where am I in the process."
+description: "Use at the start of a bounty session."
+version: 1.1.0
 sources: community, public_research
 ---
 
@@ -24,101 +25,6 @@ Master orchestrator for hunting sessions. Combines the 5-phase non-linear workfl
 **Hard rule:** Before Phase 0 runs, write the engagement type as the first line in your hunt notes. If you can't answer it from the user's instruction, ASK once. Don't assume — the mistake costs both you and the triager.
 
 **Lesson from an authorized engagement:** First-pass on this target produced 5 hygiene findings (SP2013 EoL, permissive CSP, stack traces) shipped in red-team format. The engagement was bug-bounty. Findings would have been N/A'd as "informational, no impact demonstrated." After the corrected pass with hygiene-as-context-not-finding, the same target yielded 11 impact-demonstrated bugs including 3 Critical.
-
----
-
-## PART 1: MINDSET (How to Think)
-
-### Core Principle
-
-Hunting is not "find a bug" -- it is "prove an attack scenario." Think like an attacker with a specific goal, not a scanner looking for patterns.
-
-### Daily Discipline: Define, Select, Execute
-
-Before touching any tool:
-
-1. **Define**: "Today I target [feature/domain] to achieve [CIA impact]"
-2. **Select**: Choose 1-2 vuln classes (IDOR, Race Condition, etc.)
-3. **Execute**: Focus ONLY on selected techniques. No wandering.
-
-### 5 Ultimate Goals (Pick One Per Session)
-
-1. **Confidentiality** -- steal data the attacker shouldn't see
-2. **Integrity** -- modify data the attacker shouldn't change
-3. **Availability** -- disrupt service (app-level DoS only)
-4. **Account Takeover** -- control another user's account
-5. **RCE** -- execute commands on the server
-
-### 4 Thinking Domains
-
-#### 1. Critical Thinking (deep analysis)
-
-**Question trust boundaries:**
-- Frontend control disabled? Send request directly via proxy
-- `user_role=user` cookie? Change to `admin`
-- `price=1000` in POST? Change to `1`
-- `<script>` blocked? Try `<img onerror=...>`
-
-**Reverse-engineer developer psychology:**
-- Feature A has auth checks -> Similar feature B (newly added) probably doesn't
-- Complex flows (coupon + points + refund) -> Edge cases have bugs
-- `/api/v2/user` exists -> Does `/api/v1/user` still work with weaker auth?
-
-**What-If experiments:**
-- Skip checkout -> hit `/checkout/success` directly
-- Skip 2FA -> navigate to `/dashboard`
-- Send coupon request 10x simultaneously -> Race condition?
-- Replace `guid=f8a2...` with `id=100` on sibling endpoint -> IDOR?
-
-#### 2. Multi-Perspective (multiple angles)
-
-| Perspective | What to check |
-|------------|---------------|
-| Horizontal (same role) | User A's token + User B's ID -> IDOR |
-| Vertical (different role) | Regular user -> `/admin/deleteUser` |
-| Data flow (proxy view) | Hidden params in JSON: `debug=false`, `discount_rate` |
-| Time/State | Race conditions, post-delete session reuse |
-| Client environment | Mobile UA -> legacy API with weaker auth |
-| Business impact | "What's the $ damage if this breaks?" |
-
-#### 3. Tactical Thinking (pattern detection)
-
-- **Naming anomaly**: `userId` everywhere but suddenly `user_id` -> different dev, weaker security
-- **Error diff**: Same 403 but different JSON structure -> different backend systems
-- **Environment diff**: Prod vs Dev/Staging -> debug headers, CSP disabled
-- **Version diff**: JS file before/after update -> new endpoints, removed params
-- **Supply chain**: Check framework/library versions for known CVEs
-- **Third-party integration**: Stripe/Auth0/Intercom -> webhook signature missing?
-
-#### 4. Strategic Thinking (big picture)
-
-- **Asymmetry**: Defender must patch ALL holes. You only need ONE.
-- **Intuition engineering**: Log why something "feels wrong." Verify later. Update mental DB.
-- **Unknown management**: Can't understand something? Add to "investigate later" list. Just-in-Time Learning.
-
-### Amateur vs Pro: 7-Phase Comparison
-
-| Phase | Amateur | Pro |
-|-------|---------|-----|
-| Recon | Main domain only | Shadow IT, dev environments, all assets |
-| Discovery | Look for errors | Look for design contradictions, business logic flaws |
-| Exploit | Give up when blocked | Build filter-bypass payloads |
-| Escalation | Report the phenomenon only | Chain to real harm (session steal, ATO) |
-| Feasibility | Include unrealistic conditions | Minimize attack prerequisites |
-| Reporting | State facts only | Quantify business risk |
-| Retest | Check if old PoC fails | Analyze fix method, find incomplete patches |
-
-### Two Approach Routes
-
-- **Route A (Feature-based)**: "This feature is complex" -> deep-dive its input handling -> find vuln
-- **Route B (Vuln-based)**: "I want IDOR" -> find endpoints with sequential IDs -> test access control
-
-### Anti-Patterns (Stop Doing These)
-
-- **Program hopping**: Stick with one target minimum 2 weeks / 30 hours
-- **Tool-only hunting**: Automation finds duplicates. Manual testing finds unique bugs.
-- **Rabbit hole**: Max 45 min per parameter. Set a timer. If stuck, sleep on it.
-- **No goal**: "Just looking around" = wasted time. Always Define first.
 
 ---
 
@@ -311,6 +217,18 @@ Examples of independent reproductions:
 
 The reproduction commands MUST be paste-into-shell ready in the report — a triager copies them verbatim. If the curl version requires special flags or breaks on certain systems, include a Python alternative.
 
+**Reproducible probe harness (per target folder).**
+
+Hand-written probes (signature builders, token/JWT crafters, auth matrices) decay
+the moment the session ends. Every target folder that accumulates scripts gets
+one stable entry point, `verify_<target>.py`: it compiles the helpers, re-runs the
+cheap live probes, and writes `VERIFY-<target>.json` with a timestamp and a
+per-check pass/fail; support `--offline` for artefact-only mode. Why: verifiers
+created in a temp dir and deleted after use leave no reproducible evidence, so
+every later session (and every context compaction) re-derives the same checks and
+the work reads as unverified even when the findings hold. One command that
+re-proves the state is the artefact that survives; the findings text alone is not.
+
 **Lesson from an authorized engagement:** All three Critical findings (Authentication.asmx brute-force, TE.CL smuggling, NTLM Type-2 disclosure) were each independently reproduced via curl + Python raw sockets + Burp tooling. The cross-tool consistency was what convinced the triage write-up that the findings were not artefacts.
 
 **Report:**
@@ -328,73 +246,6 @@ Run /report
 - [ ] While waiting for triage: try to escalate further (A->B signal method)
 - [ ] If fix deployed: re-test for bypass (incomplete patch = new bug)
 - [ ] Record finding with `/remember` for hunt memory
-
----
-
-## PART 3: NAVIGATION & TIMING
-
-### Non-Linear Navigation Quick Reference
-
-| I'm stuck because... | Go to... |
-|----------------------|----------|
-| Can't find any subdomains | Phase 1: Try different recon sources, Google Dorks |
-| Found subdomain but don't know what to test | Phase 2: Map the app, download JS, understand auth |
-| Testing but nothing works | Phase 3: Switch vuln class (20-min rotation rule) |
-| Found a bug but impact is low | Phase 4: Escalation paths or gadget chaining |
-| WAF/CSP/403 blocking my payload | Bypass techniques, then return to current phase |
-| Been stuck for 45 min on one param | STOP. Rabbit hole. Move to next endpoint. |
-| New API endpoint discovered during testing | Return to Phase 2: map it before attacking |
-| Found one bug | A->B signal: same dev made more mistakes. Hunt 20 min for siblings. |
-
-### 20-Minute Rotation Clock
-
-Every 20 minutes ask yourself: **"Am I making progress?"**
-- Yes -> Continue
-- No -> Rotate to next: endpoint -> subdomain -> vuln class -> target
-- Been on same target 2+ weeks with no findings? -> Consider switching program
-
-### Pushback Protocol (When the User Says "Find More")
-
-When the user disagrees with your stopping point — e.g., "I've found 10+ bugs, you should find the same," or "look harder," or "you're missing things":
-
-**Default assumption: they are correct. You stopped early.**
-
-Before pushing back with "I think we're done because X," do this:
-1. **Re-read 3 more `hunt-*` skills** beyond what you have loaded. Pick ones that match observed surface (e.g., custom login → `hunt-auth-bypass`; SOAP endpoints → look for protocol-specific skills; URL parameters → `hunt-ssrf`).
-2. **Re-attack the same surface** with the new skill checklists. Walk every step in the new skills, even if it feels redundant.
-3. **Document negatives** as you go — a confirmed "no bug here" is itself a finding for the user to see (it proves coverage).
-4. **Only after exhausting 3 new skills' checklists** do you push back, and only with a concrete list of what was tested.
-
-**Lesson from an authorized engagement:** After a first-pass of 5 weak findings the user said "I have 10+, find them." Loading `hunt-auth-bypass` (which had been loaded but not walked through end-to-end) immediately surfaced the `/_vti_bin/Authentication.asmx` legacy SOAP login — the highest-impact bug in the engagement. The user was right; pushback would have been wrong.
-
-### Tool Routing by Phase
-
-| Phase | Tools | Why this order |
-|-------|-------|----------------|
-| Recon: Subdomains | `subfinder` -> `amass` -> `puredns` -> `httpx` | Passive first (no detection) -> resolve DNS -> probe HTTP + tech stack |
-| Recon: URLs | `gau` + `waymore` -> `katana` -> `uro` | Archive (forgotten endpoints) -> active crawl (JS-rendered) -> deduplicate |
-| Recon: JS | `jsluice` + `mantra` + `trufflehog --only-verified` | Extract URLs/secrets -> find API keys -> verify keys actually work |
-| Recon: Ports | `naabu` (wide) -> `rustscan` (deep) | Fast top-1000 sweep -> full 65535 on interesting targets |
-| Recon: Scan | `nuclei -tags cve` -> `nuclei -tags takeover` | Known CVEs first -> then takeover (act immediately) |
-| Mapping: Params | `arjun` + `paramspider` + ParamMiner | Brute-force hidden params + mine archives + cache headers |
-| Mapping: JS code | Download -> `jsluice` -> VS Code/Cursor grep | Extract -> static analysis -> AI-assisted taint analysis |
-| Mapping: Dorks | Manual Google Dorks | Custom per-target queries find what automation misses |
-| Discovery: Fuzz | `ffuf -ac` + `cewl` custom wordlist | Auto-calibrate filtering + target-specific words beat generic lists |
-| Discovery: XSS | `kxss` -> `dalfox` | Filter (which params reflect?) -> scan (only reflective params) |
-| Discovery: SQLi | `ghauri` | Modern blind SQLi on ID-like parameters |
-| Discovery: SSRF | `interactsh-client` | Self-hosted OOB listener for blind SSRF/XXE/RCE |
-| Discovery: WAF | `wafw00f` -> `whatwaf` | Identify WAF vendor -> test bypass techniques |
-| Exploit: 403 | `byp4xx` or `nomore403` | 20+ bypass techniques automated |
-| Exploit: Takeover | `subzy` | Checks CNAME against 70+ vulnerable services |
-| Exploit: Cloud | `s3scanner` + `aws` CLI | Scan bucket permissions -> extract metadata credentials |
-| Exploit: Secrets | `trufflehog --only-verified` | Only verified working keys (no false positives) |
-
-### Session End Checklist
-
-- [ ] Save all Burp/Caido project files
-- [ ] Record any "weird but not yet exploitable" behaviors (future gadgets)
-- [ ] Update notes with failed attempts (don't re-test with same techniques)
-- [ ] Log findings with `/remember`
 
 ---
 
@@ -456,6 +307,14 @@ For any iteration that runs more than 5 times, **use Python (with try/except per
 
 ---
 
+
+## Reference index
+
+| Topic | File |
+|---|---|
+| Mindset (Part 1) | [references/mindset.md](references/mindset.md) |
+| Navigation, timing and operator notes | [references/navigation-and-notes.md](references/navigation-and-notes.md) |
+
 ## Related Skills & Chains
 
 - **`hunt-dispatch`** — When PART 0 mode is confirmed (redteam / wapt + blackbox|greybox). Workflow primitive: after the engagement-type answer is locked, hand off to `hunt-dispatch` to fingerprint the target and load the matching platform + hunt-* skill set; this skill stops being the active context once dispatch prints its taxonomy.
@@ -464,50 +323,3 @@ For any iteration that runs more than 5 times, **use Python (with try/except per
 - **`offensive-osint`** + **`web2-recon`** — When Phase 1 (Recon) is active. Workflow primitive: Phase 1's "Wide approach" delegates to `offensive-osint` for asset arsenal and `web2-recon` for the live-host + URL pipeline.
 
 ---
-
-## Operator Notes (Claude-BugHunter)
-
-> Engagement-derived additions to the vendored foundation. Wisdom from real
-> authorized engagements + Phase 2 verification across this repo's 31+
-> skill-area live tests. The upstream methodology covers the WHAT; this
-> layer covers the WHEN-IT-ACTUALLY-WORKS and the FAILURE-MODES.
-
-### What the methodology doesn't tell you
-
-The vendored 5-phase workflow is a checklist; real engagements are improvisation. Sometimes you skip phases entirely — a client hands you a single URL and a JWT, recon was already done by their internal team, and Phase 1 collapses to a 10-minute fingerprint. Sometimes you spend 80% of the engagement in Phase 1 because the scope is a 200-asset financial-services parent org and asset discovery IS the work. The methodology is a map of terrain that exists in every engagement, not a sequence you traverse uniformly.
-
-### Mode-confirmation, in practice
-
-PART 0 (the bug-bounty vs WAPT vs red-team gate at the top of this file) is a hard rule, but the answer isn't always handed to you. Read the scope language:
-
-- **"in-scope assets"** + **"out-of-scope assets"** + **"safe harbor"** → bug-bounty discipline. Validation-heavy, OOB-required, no exfil.
-- **"kill chain"** + **"objectives"** + **"flag capture"** + **"adversary emulation"** → red-team. Stealth, persistence, lateral movement valid.
-- **"compliance"** + **"PCI"** + **"HIPAA"** + **"executive report"** + **"remediation timeline"** → WAPT. Coverage-driven, deliverable-focused, all findings count regardless of exploitability.
-
-When the language is mixed (common — clients often write WAPT-shaped SOWs and call them red-team engagements), default to bug-bounty discipline until proven otherwise. It's the most validation-strict mode; you can always relax later if the client confirms red-team. The reverse — assuming red-team latitude on what turns out to be a WAPT — gets findings retracted at delivery.
-
-### Phase priority shifts by target type
-
-The 5 phases are not equal-weight. Engagement type dictates the time allocation:
-
-| Engagement | Recon | Hunt | Validate+Report |
-|---|---|---|---|
-| SaaS bug-bounty (defined scope) | 10% | 70% | 20% |
-| External red-team (wide scope) | 40% | 30% | 30% |
-| WAPT (asset list provided) | 0% | 60% | 40% |
-| Enterprise on-prem (single product) | 5% | 50% | 45% |
-
-If you find yourself spending 50% of a SaaS bug-bounty engagement in recon, you're procrastinating on the hunt. If you're spending 10% of an external red-team engagement on recon, you've already lost — the attack surface map IS the deliverable on those.
-
-### When to break the methodology
-
-If you find a Critical in the first 30 minutes of recon, **stop reconning, validate the Critical fully, report it, then return to recon.** The methodology says "complete the phase before moving on" — the value-per-hour curve disagrees. A confirmed Critical paying out within 24h of engagement start is worth more than a comprehensive asset list you'll never get to chain.
-
-The same applies in reverse: if you've been hunting a candidate for 4+ hours and it won't reproduce on a second account, the candidate is dead. Don't sink another 4 hours into making a dead candidate reproduce. Drop it, document the retraction in your notes, move on.
-
-### The discipline rules are non-negotiable
-
-The discipline rules in this file — OOB Gate, Marker Discipline, Body-Diff Rule, Statistical-Sample Rule, Server-Policy-vs-State, Pre-Severity Gate, Shell-Loop Ban — are not methodology. They are quality gates. Methodology is the order of operations; these are the validation guarantees at each step.
-
-Verified across Phase 2D's hardened-lab campaign: 8/8 discipline rules fired correctly against fake-bug-shaped behavior (URL echo dressed as XSS, word collision dressed as reflection, status-code-only "bypasses" with byte-identical bodies, 200-OK leak-claims with no actual leak data). Validation rates fall sharply when these rules get skipped. The friction is the feature — if a rule feels obstructive, that's it doing its job. The findings it kills are the half that would have come back N/A anyway.
-- **`evidence-hygiene`** — When Phase 5 is collecting PoC screenshots / HARs. Workflow primitive: before any cookie / PII appears in a screenshot, hand off to `evidence-hygiene` for the redaction protocol.

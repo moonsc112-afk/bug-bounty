@@ -1,7 +1,7 @@
 ---
 name: deserialization-hunt
 description: "Use when a request carries serialized Java, PHP, or .NET."
-version: 1.0.0
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -188,6 +188,25 @@ from the tools' documentation and need a lab run before target use.
   chain; that tool's generators fail under Mono (tested), so real chains need a
   Windows VM or Windows CI runner.
 
+### Ruby
+
+- `Marshal.load` reaches attacker objects through two dispatch paths: **gated**
+  (`marshal_load` needs `respond_to?` true) and **ungated** (`hash`, `eql?`,
+  `<=>` fire directly). A method-erased proxy dies on the gated path and works
+  as a Hash key on the ungated one. Which methods are entry points versus links
+  is format-specific; `to_s` is a link, never an entry point.
+- `Marshal.load` takes only `proc` and `freeze:`, not `permitted_classes:`. A
+  proc allowlist runs after the hook fired, so it cannot veto; Psych's tag check
+  before revival can. Read the order, not the intent.
+- `YAML.unsafe_load` adds a soft gate: `init_with` is reached through an ordinary
+  `respond_to?`, so `method_missing` intercepts it.
+- CVE-2026-41316: ERB's `@_init` guard is bypassed by `def_module`, `def_method`
+  and `def_class`, which evaluate template source. Any app with `erb` plus
+  `activesupport` that calls `Marshal.load` on untrusted data is in scope. Fixed
+  in erb 4.0.3.1, 4.0.4.1, 6.0.1.1, 6.0.4. Fingerprint the gem before planning
+  the chain.
+- Tables, the CVE scope and a hunt checklist: `references/ruby-marshal-gating.md`.
+
 ## Pitfalls
 
 - A decode error is not a finding. Prove execution or file read.
@@ -211,6 +230,8 @@ impact statement. Mark the chain as a claim until the program reproduces it.
 
 ## References
 
+- [references/ruby-marshal-gating.md](references/ruby-marshal-gating.md) gated
+  versus ungated dispatch, Psych soft gate, CVE-2026-41316 and Ruby checklist
 - [references/format-and-tool-matrix.md](references/format-and-tool-matrix.md)
 - [scripts/java-harness/](scripts/java-harness/) local consumer, runner, and README
 - [scripts/php-harness/](scripts/php-harness/) Monolog gadget lab with phpggc

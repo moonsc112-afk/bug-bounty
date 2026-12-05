@@ -1,7 +1,7 @@
 ---
 name: hackenproof-scope-watch
 description: Use when watching HackenProof program scopes for changes.
-version: 0.1.0
+version: 0.1.1
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -44,6 +44,7 @@ Snapshot a HackenProof program scope, then diff it on later ticks. Use for targe
 - Do not overwrite last-good state with an error page or a partially parsed payload.
 - Scope descriptions contain markdown and CRLF. Normalize whitespace only for display; keep the raw value for diff hashes.
 - A scope diff is a change detector, not code analysis. When asked to dig, follow the diff with source recon; a changed target URL is not by itself a vulnerability.
+- Verify the browser fallback by importing the module, not by running it: `fetch_browser(slug)` then `observation(...)` on the returned HTML, and compare `content_sha256` with the stored state. A full run rewrites the last-good state, so a hash mismatch caused by render drift would be committed instead of caught. WHY: the fallback's whole value rests on a browser tick being comparable with the HTTP tick, and only a side-by-side hash proves it.
 - Treat any program rule that rejects AI-generated reports without a runnable PoC as a hard gate: report hypotheses and a PoC plan, never submission-ready claims.
 - Read the page's rendered status line before trusting the metadata `endDate`: a program can read "active now" and offer Submit while `endDate` is months past, and a future date does not prove submissions are open either. WHY: `endDate` is a plan field, the rendered status is the gate, and a program judged by the metadata alone can be skipped or hunted for nothing.
 - Turn `submittedReports` and `totalRewards` into a go/no-go before reading any code: paid per report and paid against the headline ceiling size the base rate. A long report count against a small paid total means floor-tier payouts at best, so spend the first PoC where paid history is thicker. WHY: the reward table states a ceiling, only the paid total states what the program actually pays.

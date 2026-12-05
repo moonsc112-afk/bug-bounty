@@ -1,8 +1,9 @@
 ---
 name: hunt-nosqli
-description: Hunt NoSQL Injection — MongoDB operator injection ($where, $regex, $gt, $ne), CouchDB, Redis command injection, auth bypass via NoSQLi, data dump. Use when target uses MongoDB/Mongoose, CouchDB, Redis, or shows NoSQL error messages.
+description: "Use when hunting NoSQL injection."
+version: 1.0.0
 sources: hackerone_public
-report_count: 14
+report_count: 5
 ---
 
 # HUNT-NOSQLI — NoSQL Injection

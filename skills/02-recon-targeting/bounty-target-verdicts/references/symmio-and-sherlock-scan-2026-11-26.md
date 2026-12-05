@@ -224,4 +224,18 @@ the earlier `getPricePerShare` zero-borrow-shares edge is disproved: Morpho Shar
 VIRTUAL_SHARES 1e6, so `toAssetsUp` never divides by zero (see
 `E:/audit/superform/morpho-dos-disproved-2026-11-26.md`).
 
+## SYMMIO platform migration (5 Dec 2026)
+
+The program moved to the new Sherlock Audit Engine on 3 Dec 2026 12:00 UTC. Old
+`audits.sherlock.xyz/bug-bounties/5` 404s; the new page is
+`https://app.sherlock.xyz/bug-bounty/programs/42` behind the Sherlock login (Clerk). The
+public listing `app.sherlock.xyz/bug-bounties` still embeds the card JSON: 808,808 USDC max,
+last_updated 2026-11-05, severities = critical only, deposit 25,000 cents (250 USDC),
+ready true. bugbounty.fyi mirrors the 3 source assets (protocol-core develop + 0.8.4 pins),
+and perps-core tags now run to version_0.8.6.7, so the live-vs-pin gap only widened.
+Verdict unchanged: parked. The old monitor read the dead URL and silently rewrote its state
+to nulls; `symmio_monitor.py` now watches the listing card, perps-core tags and the TVL 8M
+trigger, alerting on a page update, payout/severity change, new release tag or TVL crossing.
+The scope table itself still needs a logged-in check.
+
 

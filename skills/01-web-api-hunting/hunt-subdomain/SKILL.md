@@ -1,8 +1,9 @@
 ---
 name: hunt-subdomain
-description: Hunting skill for subdomain takeover vulnerabilities. Includes modern provider fingerprints — Microsoft Azure DevOps `cloudapp.azure.com` regional-pool re-issue (1-click OAuth ATO via wildcard `reply_to`, Binary Security), Zendesk help-desk takeover → email interception → password reset chain (0xprial writeup), Vercel `cname.vercel-dns.com` deleted-project takeover, plus general Fastly CDN service re-attach and S3 dangling-bucket cookie-scope techniques. Use when hunting subdomain takeover — emphasis on ATO-chain primitives (OAuth `redirect_uri`, cookie-domain, email DNS).
+description: "Use when hunting subdomain takeover."
+version: 1.0.0
 sources: github, hackerone_public, binarysecurity_research, can-i-take-over-xyz_research
-report_count: 3
+report_count: 9
 ---
 
 ## Crown Jewel Targets
@@ -214,6 +215,8 @@ dig CNAME sub.target.com
    - Screenshots of all three steps = reproducible in under 10 minutes
 
 If you cannot show the provider resource is *currently unclaimed and claimable*, it is not a valid report.
+
+ESP bounce-domain CNAMEs are a false-positive minefield: SparkPost (`sparkpostmail.com`), SendGrid, and Mailgun bounce domains return a generic CDN 403 on `/` and often fail TLS because no per-domain certificate is provisioned. That is normal, not dangling. Before treating one as claimable, check for live mail flow: SPF include at the domain, MX record, and recent public emails sent from that subdomain (search the exact sender address). A CNAME that co-exists with TXT or MX records is a DNS misconfiguration, not proof the ESP resource was released. If the domain is actively sending, skip it: the ESP account still owns it.
 
 ---
 

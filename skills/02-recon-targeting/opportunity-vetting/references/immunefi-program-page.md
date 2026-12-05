@@ -6,6 +6,13 @@ User-Agent returns the full payload (~250-300 KB). The Jina prefix is a fallback
 for readable prose only: it can answer 403 on this host, and it never exposes
 the per-asset timestamps that scope-change claims depend on.
 
+A markdown extractor or search-index copy can serve an older cached snapshot.
+It has returned the previous `Maximum Bounty` and an older `Last Updated` while
+the live page already carried the revised tier table. When any figure differs
+between routes, re-read `/information/` in a browser and trust the render whose
+`Last Updated` matches the page body; quote the stale route only as evidence of
+what a third party may still be repeating.
+
 - Terms, reward table, known issues, prohibited activities:
   `https://immunefi.com/bug-bounty/<slug>/information/`
 - Scope list: `https://immunefi.com/bug-bounty/<slug>/scope/`
@@ -112,6 +119,16 @@ severity and ceiling were already published months earlier.
 5. For any reward-only claim, read the newest per-asset `addedAt` and say
    explicitly whether surface was added. An unchanged tier plus no new assets
    means no new hunt surface, whatever the announcement calls it.
+6. Confirm a real cut in one place and expect the other to lag: the live
+   `programRewards` table and the page's `Last Updated` field are the authority,
+   while the sponsor's own bug-bounty page and the post's generated card image
+   can keep the previous ceiling for months. When the table shows a lower
+   maximum than the sponsor page, report the cut, name the stale page, and date
+   it from the platform field plus a public changelog or news item that states
+   the old and new figures. The inverse, a sponsor page ahead of the platform,
+   stays a claim until the table confirms it. WHY: a sponsor's marketing page is
+   not the program terms, so a post that copies it repeats a stale ceiling even
+   when every number on that page was once true.
 
 ## Price the funds at risk, not the headline maximum
 

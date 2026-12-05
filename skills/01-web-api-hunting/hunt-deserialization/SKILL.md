@@ -1,8 +1,9 @@
 ---
 name: hunt-deserialization
-description: Hunt Insecure Deserialization — Java gadget chains (ysoserial), PHP object injection (phpggc), Python pickle RCE, .NET BinaryFormatter, Ruby Marshal.load, JNDI/Log4Shell. RCE via deserialization is almost always Critical. Use when target runs Java, PHP serialization, Python pickle, .NET, or Ruby on Rails.
+description: "Use when hunting deserialization bugs."
+version: 1.0.0
 sources: hackerone_public
-report_count: 22
+report_count: 20
 ---
 
 # HUNT-DESERIALIZATION — Insecure Deserialization

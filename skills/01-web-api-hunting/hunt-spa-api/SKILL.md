@@ -1,8 +1,9 @@
 ---
 name: hunt-spa-api
-description: Discover a single-page-app's hidden backend API from its public JS bundle, then test that API for broken access control / missing authentication. One of the highest-yield web plays in modern recon — SPAs ship their entire backend route map to the browser, and the API behind them is frequently missing the auth middleware the login page implies. Built from an authorized engagement where this play found an unauthenticated financial API that an ASM scan reporting hundreds of "Criticals" completely missed. Use whenever a target serves a JS-heavy SPA (React/Vue/Angular/Next), an "app"/"console"/"dashboard"/"portal" subdomain, or any `*api*` host shows up in recon. Leaked build artifacts (source maps / .env / .git / asset-manifest) are owned by hunt-source-leak; API version-inventory and behavioral diffing by hunt-shadow-api; this skill owns mapping a live SPA's backend routes from its JS bundle and testing them for broken access control / missing auth.
+description: "Use when mapping a SPA's hidden API."
+version: 1.0.0
 sources: authorized-engagement
-report_count: 1
+curation: uncited
 ---
 
 ## When to use this skill
@@ -70,6 +71,21 @@ curl -s -X POST https://api.target.com/api/users -H 'Content-Type: application/j
 ```
 This is your differential. A sibling API (e.g. a second API host, or a different route group on the same host) is the ideal control — same stack, so a different response = real authz gap, not a quirk.
 
+### 3b. Calibrate the JSON endpoint before calling it gated
+
+A `200` on an SPA page route is not an auth result. Client-side routers often serve the same HTML shell for `/`, `/account/profile`, and `/account/info`; compare the body length or hash across three routes, and if identical, discard the page route as a health check.
+
+Use the JSON XHR instead, and take its verb from the bundle's API object rather than guessing. Minified code keeps the map readable enough:
+
+```js
+fetchInitData:function(e){return a.A.post((0,o.dw)("initData.do"),e)},
+userInfo:function(e){return a.A.get((0,o.dw)("user-info","v2"),e)}
+```
+
+Read the call site for required params: `common.userInfo({bindInfo:!0,oauthBindInfo:!0,securePhoneBindInfo:!0})`, an `appId` query value, or an app-id header such as `AppId-Mc`. A JSON `200` with `{"code":200,"message":"params missing"}` or `{"code":516,"message":"appId invalid"}` means the route is alive but under-specified, not dead. Add the missing params until the response becomes the auth rejection (`{"code":503,"message":"User not login"}` or HTTP 401). That rejection is the control you can trust.
+
+Do not discover params by firing mutation endpoints; read the JS and calibrate on GETs. Once the GET rejects unauthenticated, replay it with two of your own sessions and compare body hashes. The `web-api-authz-matrix` skill's `ab-response-compare` reference has the verdict table.
+
 ### 4. Test each route family UNAUTHENTICATED, both methods
 For every discovered route, send it with **no `Authorization` header** and compare to the control:
 ```bash
@@ -90,6 +106,38 @@ Interpret:
 - Check the response headers: `Access-Control-Allow-Origin: *` compounds the issue (any web origin reads it from a victim's browser).
 - **STOP at minimum-necessary proof.** A handful of records (or a `totalCount`) confirms the missing check. Do NOT enumerate the table — see `redteam-mindset` data-minimization boundary. The finding is the absent auth, not the data volume.
 
+### Auth-gated bundles: read them from the browser
+
+A whole app behind a login can 303 every `/_next/static/chunks/*.js` request to
+`/sign_in`. `curl` then returns the HTML shell with HTTP 200 and a `.js` name,
+which looks like "the bundle is not public" but is an auth gate on the asset
+route. Check `Content-Type` and the first bytes; if it is HTML, fetch the
+chunks from a browser tab that already has the session:
+
+```python
+# browser_exec, same origin as the app
+js("""(async()=>{const urls=[...new Set(performance.getEntriesByType('resource')
+  .map(r=>r.name).filter(n=>n.includes('/_next/static/chunks/')&&n.endsWith('.js')))];
+  const out={}; for(const u of urls){const t=await (await fetch(u)).text();
+  const m=[...new Set([...t.matchAll(/["'`](\\/api\\/[^"'`\\s]{1,120})/g)].map(x=>x[1]))];
+  if(m.length) out[u.split('/').pop()]=m.slice(0,80);} return JSON.stringify(out);})()""")
+```
+
+Read the chunk text for:
+
+- allowlist arrays such as
+  `["/api/internal/tokens","/api/internal/auth/challenge/verify","/api/merchant/signup"]`
+- header construction such as `x-<product>-account-id`,
+  `x-<product>-merchant-mode`, `Authorization: Bearer`
+- the RSC payload `self.__next_f.push`: route segments and component names, not
+  the full route table
+- `robots.txt` on the apex: checkout routes such as `/sessions/`,
+  `/*/payments/*`, `/*/instructions/*`
+
+A client-controlled account or mode header read from `localStorage` is a
+tenant-boundary hypothesis. Test it with two accounts and report a 2xx with the
+second account's data; never assume the header is validated from the code alone.
+
 ---
 
 ## What "the API behind the SSO login" really means
@@ -105,6 +153,13 @@ The frontend login is theatre if the API doesn't independently validate the toke
 ## Anti-patterns
 
 - **"The app requires login, so the API must be protected."** No — test the API directly, unauthenticated. The whole point.
+- **"curl got HTML instead of JS, so there are no bundles."** Check whether the
+  asset route is auth-gated (a 303 to `/sign_in`, or an HTML content type on a
+  `.js` URL); fetch the chunks from the browser session before declaring the
+  bundle absent.
+- **"`/account/profile` returned 200, so the API is open."** A client-side route
+  can serve the same shell for every path. Compare body hashes across routes;
+  the real endpoint is a JSON XHR with a distinct response.
 - **"Minified bundle, can't read it."** You don't need to read it — grep it for hosts/routes/secrets. 5 minutes.
 - **"`/api/v1/foo` returned 404, so no API here."** Wrong base or wrong method. Try `/api/`, `/api/v2/`, POST not GET, and the exact route strings from the bundle (Express's 404 echoes the path — use it to calibrate).
 - **"AIza key found → critical secret."** Validate first — most are Maps/analytics keys (`CONFIGURATION_NOT_FOUND` on identitytoolkit = not Auth-enabled). Don't over-claim.
@@ -117,6 +172,7 @@ The frontend login is theatre if the API doesn't independently validate the toke
 
 - **`hunt-api-misconfig`** — once the API is mapped, run the broader misconfig matrix (method tampering, mass assignment, JWT alg confusion) per route.
 - **`hunt-idor`** — the `account_id`/`order_id` pivots feed straight into IDOR testing across discovered routes.
+- **`web-api-authz-matrix`** — once a JSON XHR rejects unauthenticated, build the two-account object/role matrix; its `ab-response-compare` reference covers the metadata-only comparator.
 - **`hunt-source-leak`** — sourcemaps (`*.js.map`) reconstruct original source for deeper route/secret extraction; same harvesting muscle.
 - **`hunt-nextjs`** — for Next.js targets, layer the middleware-bypass (`x-middleware-subrequest`) and `/_next/data` route tests on top of this.
 - **`redteam-mindset`** — the data-minimization boundary governs step 5: prove the missing check, don't exfiltrate the table.

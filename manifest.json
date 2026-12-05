@@ -1,821 +1,993 @@
 {
-  "count": 163,
-  "files": 536,
+  "count": 197,
+  "active": 178,
+  "archived": 19,
+  "files": 803,
   "skills": [
     {
       "name": "deserialization-hunt",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "dom-clobbering-hunt",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hunt-api-misconfig",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hunt-aspnet",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-ato",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-auth-bypass",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-brute-force",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-business-logic",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hunt-cache-poison",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hunt-captcha-bypass",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-cicd",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-clickjacking",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-cloud-misconfig",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-cors",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-csrf",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-deserialization",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-dispatch",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-dom",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-exceptional-conditions",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-file-upload",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-fintech-graphql",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-forgot-password",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-graphql",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hunt-grpc",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-host-header",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-html-injection",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-http-smuggling",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-idor",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-jwt-crypto",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hunt-k8s",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-laravel",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-ldap",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-lfi",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-llm-ai",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-mfa-bypass",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-misc",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-nextjs",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-nodejs",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-nosqli",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-ntlm-info",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-oauth",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hunt-open-redirect",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-race-condition",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-rag-vector",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-rce",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-saml",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-session",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-shadow-api",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-sharepoint",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-source-leak",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-spa-api",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-springboot",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-sqli",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hunt-ssrf",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hunt-ssti",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-subdomain",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-tls-network",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "hunt-websocket",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hunt-xss",
       "cat": "01-web-api-hunting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hunt-xxe",
       "cat": "01-web-api-hunting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "audit-competition-hunt",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "bb-methodology",
       "cat": "02-recon-targeting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "bounty-hunt-pipeline",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "bounty-target-verdicts",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "bug-bounty",
       "cat": "02-recon-targeting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "bugbounty-fyi-monitor",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "bugbounty-payout-negotiation",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "bugbounty-target-selection",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "chain-scope-guard",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hackenproof-scope-watch",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "new-feature-bug-hunt",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "offensive-osint",
       "cat": "02-recon-targeting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "opportunity-vetting",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "osint-methodology",
       "cat": "02-recon-targeting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "scoped-technical-brief",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "security-arsenal",
       "cat": "02-recon-targeting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "supply-chain-attack-recon",
       "cat": "02-recon-targeting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "web-api-bounty-hunt",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "web2-recon",
       "cat": "02-recon-targeting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "writeup-intel-digest",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "x-profile-intel-vetting",
       "cat": "02-recon-targeting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "auction-curve-live-verification",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "bug-bounty-harness-engineering",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "clementine-bridge-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "consensus-divergence-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "damn-vulnerable-defi-pocs",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "defi-attack-patterns",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "defi-audit-reports",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "defi-bounty-predive",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "defi-poc-search",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "evm-bounty-source-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "evm-defi-bounty-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "evm-proxy-liveness-gate",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "fluid-liquidity-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "foundry-audit-harness",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "go-reward-indexer-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "hyperbridge-bounty-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "meme-coin-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "near-bounty-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "onchain-tx-forensics",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "relay-protocol-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "smart-contract-vulnerabilities",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "solana-bounty-onchain-poc",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "solana-dapp-scope-map",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "solana-vulnerability-scanner",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "starknet-cairo-bounty-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "sui-deployed-package-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "vyper-solidity-bounty-hunt",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "wallet-sdk-security-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "web3-audit",
       "cat": "03-web3-smart-contract",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "agent-mcp-codebase-audit",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "android-app-security-review",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "apk-redteam-pipeline",
       "cat": "04-security-auditing",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "bb-local-toolkit",
       "cat": "04-security-auditing",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "browser-extension-security-audit",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "cloud-iam-deep",
       "cat": "04-security-auditing",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "cspt-client-side-path-hunt",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "electron-app-hardening",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "enterprise-vpn-attack",
       "cat": "04-security-auditing",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "exploit-completion",
       "cat": "04-security-auditing",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "installer-static-triage",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "ios-redteam-pipeline",
       "cat": "04-security-auditing",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "llm-fuzz-harness-eval",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "m365-entra-attack",
       "cat": "04-security-auditing",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "mid-engagement-ir-detection",
       "cat": "04-security-auditing",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "msrc-oss-bounty-maf",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "native-code-vuln-reproduction",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "okta-attack",
       "cat": "04-security-auditing",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "op-devstack-interop-harness",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "race-condition-web-api",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "redteam-mindset",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "ros2-message-bug-hunt",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "security-audit",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "security-detection-research",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "skillspector-vetting",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "vmware-vcenter-attack",
       "cat": "04-security-auditing",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "web-api-authz-matrix",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "windows-sandbox-hiding",
       "cat": "04-security-auditing",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "browser-poc-verification",
       "cat": "05-validation-reporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "bugcrowd-reporting",
       "cat": "05-validation-reporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "evidence-hygiene",
       "cat": "05-validation-reporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "finding-validation-gate",
       "cat": "05-validation-reporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "llm-audit-benchmark",
       "cat": "05-validation-reporting",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "recon-scope-triage",
       "cat": "05-validation-reporting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "redteam-report-template",
       "cat": "05-validation-reporting",
-      "source": "cache"
+      "status": "active"
     },
     {
       "name": "report-writing",
       "cat": "05-validation-reporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "shared-security-post-vetting",
       "cat": "05-validation-reporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "sherlock-report-packaging",
       "cat": "05-validation-reporting",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "triage-validation",
       "cat": "05-validation-reporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "blocked-page-recovery",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "chart-claim-verification",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "code-mode-mcp",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "docker-agentic-offload",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "dogfood",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "hermes-mcp-mantis-login",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "rea-static-analysis",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "research-kb-builder",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "simular-box-offload",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "solana-anchor-local-test-env",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "archived"
     },
     {
       "name": "stealth-web-scraping",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "systematic-debugging",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "x-media-extract",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "active"
     },
     {
       "name": "x-timeline-to-roadmap",
       "cat": "06-supporting",
-      "source": "live"
+      "status": "archived"
+    },
+    {
+      "name": "mqtt-topic-acl-probe",
+      "cat": "01-web-api-hunting",
+      "status": "active"
+    },
+    {
+      "name": "agentic-hunt-pipeline",
+      "cat": "02-recon-targeting",
+      "status": "active"
+    },
+    {
+      "name": "mint-claim-vetting",
+      "cat": "03-web3-smart-contract",
+      "status": "active"
+    },
+    {
+      "name": "trac-msb-audit",
+      "cat": "03-web3-smart-contract",
+      "status": "active"
+    },
+    {
+      "name": "non-evm-contract-audit",
+      "cat": "03-web3-smart-contract",
+      "status": "active"
+    },
+    {
+      "name": "robotics-software-fuzzing",
+      "cat": "04-security-auditing",
+      "status": "active"
+    },
+    {
+      "name": "report-draft-triage",
+      "cat": "05-validation-reporting",
+      "status": "active"
+    },
+    {
+      "name": "session-crosscheck",
+      "cat": "06-supporting",
+      "status": "active"
+    },
+    {
+      "name": "skill-authoring-patterns",
+      "cat": "06-supporting",
+      "status": "active"
+    },
+    {
+      "name": "skill-eval-harness",
+      "cat": "06-supporting",
+      "status": "active"
+    },
+    {
+      "name": "skill-library-maintenance",
+      "cat": "06-supporting",
+      "status": "active"
+    },
+    {
+      "name": "windows-console-flash-triage",
+      "cat": "06-supporting",
+      "status": "active"
+    },
+    {
+      "name": "offensive-active-directory",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-basic-exploitation",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-bluetooth-ble",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-bluetooth-classic",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-crash-analysis",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-deauth-disassoc",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-evil-twin",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-exploit-dev-course",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-exploit-development",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-krack-fragattacks",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-lorawan-sub-ghz",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-mitigations",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-netexec",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-toctou",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-wifi",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-wifi-recon",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-wpa-enterprise",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-wpa2-psk",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-wpa3-sae",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-wps",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-z-wave",
+      "cat": "07-redteam-offensive",
+      "status": "active"
+    },
+    {
+      "name": "offensive-zigbee-thread-matter",
+      "cat": "07-redteam-offensive",
+      "status": "active"
     }
   ]
 }

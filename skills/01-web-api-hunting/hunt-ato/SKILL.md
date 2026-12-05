@@ -1,12 +1,28 @@
 ---
 name: hunt-ato
-description: "Hunt account takeover taxonomy — 9 distinct paths to ATO, plus chains. Paths: (1) password reset flaws (host-header injection redirects token, predictable/numeric token, Referer leak, no-expiry/reuse), (2) email change without re-auth, (3) OAuth account-link CSRF, (4) MFA bypass (per hunt-mfa-bypass), (5) session fixation, (6) JWT manipulation (forge token to another identity; crypto details → hunt-jwt-crypto), (7) password change without step-up (chain with login timing/length oracle), (8) social-recovery / security-question brute-force, (9) SSO subdomain takeover at OAuth redirect_uri. Chains: cookie theft + password oracle + no step-up = persistent ATO; lax redirect_uri = auth-code theft; dangling-CNAME takeover at redirect_uri = ATO. Validate: demonstrate real takeover of test account B from attacker A's session; OOB/Collaborator confirm blind token-leak steps. Use when hunting ATO chains, testing password reset / email change / MFA / OAuth / session / JWT, or chaining primitives toward Critical."
+description: "Use when hunting account takeover paths."
+version: 1.1.0
+author: Hermes Agent
+license: MIT
+platforms: [linux, macos, windows]
 sources: hackerone_public, public_research
 report_count: 7
+metadata:
+  hermes:
+    tags: [ATO, WebSecurity, BugBounty]
+    related_skills: [hunt-oauth, hunt-host-header, hunt-api-misconfig, hunt-idor, hunt-mfa-bypass, triage-validation]
 ---
 
 ## 13. ATO — ACCOUNT TAKEOVER TAXONOMY
 > 9 distinct paths. ATO is a destination class, not a single bug — each path below is a primitive that becomes Critical only when you demonstrate takeover of a SECOND account (test account B) you do not control, from attacker A's session/IP/device. A path that only locks you out of your own account, or only works when you already hold the victim's password AND session, is not a standalone ATO.
+
+## Two-account session setup (do this first)
+
+- Create two accounts you own, attacker A and test B, in the same tenant, with distinct markers. The victim account in the path descriptions is a separate account you do not control; never test against a real user's account or data.
+- Verify session health on an XHR or API endpoint that returns user data, never on an SPA page route. SPA routes commonly return the same app shell with HTTP 200 whether or not the cookie is valid.
+- Capture the `Cookie` request header from DevTools into an environment variable or a chmod-600 file. Never paste cookies into chat, logs, screenshots, or git.
+- Compare A and B with a metadata-only runner: status, body length, body hash, verdict. Never store either body. For setup, verdicts, and the redaction self-test, load the `web-api-authz-matrix` skill and read its `references/ab-response-compare.md`.
+- A cross-tenant 403 is the expected result, not a stop signal. Abort on 429.
 
 ### Path 1: Password Reset Poisoning (Host-Header)
 ```bash

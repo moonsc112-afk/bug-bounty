@@ -175,6 +175,69 @@ example the same cap described with and without user interaction. Quote the
 maximum as discretionary and keep the conflicting wording beside it instead of
 presenting a fixed tier.
 
+## HackerOne duplicate risk from the directory GraphQL
+
+The opportunity list is a Cloudflare SPA whose rendered cards omit the two fields
+that predict duplicate risk. Read them from the same public GraphQL the directory
+page uses. The POST needs `Origin` and `Referer` from `https://hackerone.com`; a
+browser-impersonating client passes where a plain request 403s.
+
+```python
+q = """query D($n:Int,$o:FiltersTeamFilterOrder,$w:FiltersTeamFilterInput){
+ teams(first:$n, secure_order_by:$o, where:$w){
+  edges{node{handle name launched_at resolved_report_count base_bounty
+   minimum_bounty_table_value average_bounty_lower_amount
+   average_bounty_upper_amount submission_state state}}
+ }
+}"""
+v = {"n": 100,
+     "o": {"launched_at": {"_direction": "DESC"}},
+     "w": {"offers_bounties": {"_eq": True}}}
+```
+
+Shape notes: `secure_order_by` values are input objects wrapping
+`{_direction: DESC|ASC}`, not `{field, direction}`. `where` accepts
+`offers_bounties`, `launched_at`, `submission_state`, `state`, `handle` and
+`team_industry`. `__schema` introspection is disabled on this endpoint but
+`__type(name:"...")` answers, which is how an input shape is recovered without
+guessing. About 100 programs come back per request, enough to cover a year of
+launches.
+
+The per-team scope CSV is public and unauthenticated, and carries `created_at`
+and `updated_at` per asset plus per-asset report counts on the rendered scope
+table:
+
+```
+https://hackerone.com/teams/<handle>/assets/download_csv.csv
+```
+
+Use the CSV's OLDEST `created_at` to separate a genuinely new program from a
+private program that just went public. Launch date alone lies: a team listed this
+month can already show 100 or more resolved reports and a full leaderboard
+because it ran privately for a year. Oldest asset date plus
+`resolved_report_count` is the tell, and the fix is to rank the source-code assets
+by their own per-asset resolved counts instead of program age.
+
+Rank by duplicate risk, not by launch date:
+
+| Signal | Low risk | High risk |
+| --- | --- | --- |
+| `resolved_report_count` | 0 to 5 | 100+ |
+| oldest asset `created_at` | same program year | years earlier |
+| per-asset resolved count on source code | 0 | spread across assets |
+| thanks list | a handful of names | full leaderboard |
+
+A low report count is not the same as an open field. Read the policy chips: a
+Signal or reputation requirement can block a program with zero reports, and a
+paid listing with no published minimum plus "this program does not offer
+bounties" is a VDP sibling, watch-only.
+
+Cron: the scheduler only accepts a script path relative to the Hermes scripts
+directory, so put a two-line `.sh` wrapper there that `cd`s to the real script
+and keep the real file under the audit tree. The diffing state is a JSON of
+handle to last-seen counts; one sorted query per run makes the job silent when
+nothing moved.
+
 ## Immunefi explore-page JSON prefilter
 
 `https://immunefi.com/bug-bounty/` is a Next.js RSC page. The whole program list
@@ -351,6 +414,176 @@ Mark the rows outside the operator's toolchain explicitly and offer the next EVM
 or Solana entries from the same ranking so the ask is answered without a second
 round trip.
 
+### HackerOne: rank by scope `created_at` from the directory GraphQL
+
+The anonymous GraphQL endpoint accepts a scope sweep without login. Send a full
+desktop browser User-Agent: a short `Mozilla/5.0` gets a Cloudflare challenge
+instead of JSON. Page the public opportunities first (size 100), then query each
+team's scopes. The opportunity query:
+
+```graphql
+query DiscoveryQuery($query: OpportunitiesQuery!, $filter: QueryInput!,
+                     $from: Int, $size: Int, $sort: [SortInput!]) {
+  opportunities_search(query: $query, filter: $filter, from: $from,
+                       size: $size, sort: $sort) {
+    total_count
+    nodes { ... on OpportunityDocument {
+      id handle name offers_bounties last_updated_at state submission_state
+      minimum_bounty_table_value maximum_bounty_table_value
+      structured_scope_stats resolved_report_count
+    } }
+  }
+}
+```
+
+Variables: `{"query": {}, "filter": {}, "from": 0, "size": 100,
+"sort": [{"field": "last_updated_at", "direction": "DESC"}]}`. `size` caps at
+100; paginate with `from` until `total_count`. Dedupe by handle: a 449-row
+total reduced to 445 unique handles in one sweep, so the headline count is not
+the unique program count. The `sort` value is a LIST of
+`{field, direction}` objects, and the field name is `last_updated_at`; a wrong
+field such as `updated_at` returns the generic "Something went wrong processing
+your request" error with no schema hint, so do not read that error as a broken
+endpoint.
+
+The team scope query:
+
+```graphql
+query ScopeQ($h: String!) {
+  team(handle: $h) {
+    structured_scopes(first: 10, archived: false,
+      order_by: {field: created_at, direction: DESC}) {
+      total_count
+      nodes { asset_type asset_identifier created_at eligible_for_bounty
+              eligible_for_submission max_severity }
+    }
+  }
+}
+```
+
+`structured_scopes` accepts `order_by.field: created_at` but NOT `updated_at`
+(an `updated_at` value returns an invalid-value error). `last_updated_at` on
+`OpportunityDocument` can lag scope edits by weeks, so use it only as a
+first-cut sort. Rank the final table by the newest scope where both
+`eligible_for_submission` and `eligible_for_bounty` are true. The newest asset
+is often watch-only (a login or docs URL), so skip it and take the newest
+payable one. Filter the search to `offers_bounties` when the operator only
+wants paid programs, and name the VDP rows separately.
+
+The sweep is cheap: four workers handled roughly 450 team queries in about 30
+seconds with no 429. Cache every team response to JSON before formatting. Treat
+the ranking as a changed-surface map, not a hunting queue: run the workspace
+ledger and verdict register before naming a row as fresh.
+
+Pitfall: `first: 3` is not enough to decide a team has no fresh payable scope.
+The newest three assets can all be watch-only (docs, login hosts, acquisitions),
+so when none carries both flags, re-query that team with `first: 10` to `15`
+before excluding it. A payable asset can sit one or two rows below the visible
+cut and still be the freshest surface on the program.
+
+### HackerOne policy history and merge detection
+
+`https://hackerone.com/<handle>/policy_versions` returns the full policy
+history as JSON without login. Read `new_policy`, `target_signal`, and
+`timestamp`, then diff consecutive entries. This exposes a program merge
+("Merging X and Y programs") before it is obvious in the rendered policy, the
+exact version where a product moved from out-of-scope to in-scope, and any
+target-signal or safe-harbor change.
+
+Do not treat a fresh scope as fresh hunting ground until that history shows
+where the asset came from. A merge inherits the other program's report corpus,
+so duplicate risk is high on day one even when the asset timestamp is new.
+
+### HackerOne program deep-dive: policy, bounty table, scope map
+
+After a program survives selection, one GraphQL call returns the policy prose,
+the reward table, and every structured asset. Fetch it before writing the
+deep-dive:
+
+```graphql
+query TeamPolicy($h: String!) {
+  team(handle: $h) {
+    id name handle
+    policy
+    bounty_table {
+      low_label medium_label high_label critical_label use_range
+      bounty_table_rows(first: 100) {
+        edges { node {
+          name low medium high critical
+          low_minimum medium_minimum high_minimum critical_minimum
+          structured_scope { asset_identifier }
+        } }
+      }
+    }
+    structured_scopes(first: 100, archived: false,
+      order_by: {field: created_at, direction: DESC}) {
+      total_count
+      nodes { asset_type asset_identifier created_at
+              eligible_for_bounty eligible_for_submission max_severity }
+    }
+  }
+}
+```
+
+`policy` is the full program-rules prose, often 10 KB or more; save it to a
+file and read the "Ineligible/Known Issues" section first. `bounty_table_rows`
+are per asset group, and `structured_scope.asset_identifier` is the group
+label, not an asset. Map each group to the policy's named asset family before
+quoting a payout. Snapshot stats come from the opportunity node
+(`resolved_report_count`, `awarded_report_count`, `awarded_reporter_count`,
+`cached_response_efficiency_percentage`, `first_response_time`); signal and
+safe-harbor flags come from `team { signal_requirements_setting { target_signal }
+declarative_policy { protected_by_gold_standard_safe_harbor } }`.
+
+Deliver one durable markdown per program with five sections:
+
+1. Snapshot: state, scope count, bounty range, resolved/awarded reports,
+   response efficiency, signal gate, IDV, safe harbor, disclosure.
+2. Scope map: group by product/family; mark each asset eligible, watch-only,
+   or ambiguous; include `created_at`, max severity, and type.
+3. Rules: reward table, fixed payouts, report requirements, SLA, duplicate
+   rule, test plan, and every scope ambiguity.
+4. Known issues: the policy's exclusion list plus public CVEs, advisories and
+   research. Search the vendor's GitHub security advisories and NVD for the
+   product and its renamed/acquired components; a public CVE is a known issue
+   even when the policy is silent. Separate "already burned" from "still open".
+5. Hypotheses: ranked, each with asset, first test, payout tier, and rejection
+   risk. A hypothesis without a first test is a wish list.
+
+Pitfall: the policy prose and the structured assets can disagree. A product can
+be named in the prose as part of the family while the only matching executable
+asset carries `eligible_for_bounty: false`. Treat the flag as payment truth,
+quote the prose, and flag the ambiguity; do not anchor the report on the
+ineligible asset.
+
+Pitfall: a fresh asset can land in a lower-paying group. Read the bounty row's
+group label and the policy's family definition; a critical on the new asset can
+pay a fraction of a critical on the old asset.
+
+### HackerOne disclosed reports for a team
+
+Read disclosed reports for a team through the search index:
+
+```graphql
+query H($q: String!, $from: Int, $size: Int, $sort: SortInput!) {
+  search(index: CompleteHacktivityReportIndex, query_string: $q,
+         from: $from, size: $size, sort: $sort) {
+    total_count
+    nodes { ... on HacktivityDocument {
+      severity_rating disclosed total_awarded_amount
+      report { _id title url disclosed_at }
+      team { handle name }
+    } }
+  }
+}
+```
+
+Variables: `{"q": "team_handle:<handle>", "from": 0, "size": 100,
+"sort": {"field": "disclosed_at", "direction": "DESC"}}`. `sort` is a single
+object here, not a list; `submitted_at` is not sortable. A long-running program
+returns its whole historical corpus, so filter `disclosed: true` or read titles
+before treating an old report as current product prior art.
+
 ## Fresh-program survey and escaped JSON snapshots
 
 For a fast launched-recently survey, import the local `bugbounty_monitor.py` as a
@@ -371,6 +604,78 @@ policy prose under Special Rules.
 Pitfall: a program's reward may be paid directly by the protocol in its own
 token rather than from platform escrow. Name that counterparty and asset in the
 vetting note; platform triage is not a payment guarantee.
+
+## Sherlock post-launch bounties: public listing cards behind a login wall
+
+Only the singular program route and the audit-engine backend are gated. The audit-engine routes exist (`api-audit-engine.sherlock.xyz` plus `/v1/bug-bounty/programs` and `/v1/bug-bounty/programs/{number}`), but an anonymous request returns HTTP 200 with `{"error":"Sign in to use the studio.","code":"unauthenticated"}`, so read the body instead of treating a 200 as data.
+
+The plural detail route is anonymous. The public listing links each program to `https://app.sherlock.xyz/bug-bounties/<n>`, and that page renders the program without a session. Drive it in a browser and read `document.body.innerText`. The Scope tab is a `<button>` whose exact text is `Scope`, not an anchor: a text-matched anchor click goes to `/bug-bounty/reports` and the sign-in page. Click the button, wait for the URL to become `?tab=scope`, then read the text again; the panel lists `Repositories` as `owner/repo` and `branch @ shortsha`. The Details tab carries the reward table, severity definition, general notes, known issues, audits and chains.
+
+The anonymous source for the program list is the public listing page. It server-renders one JSON card per program inside the RSC payload; unescape the `"` pairs and regex each card:
+
+```python
+import re, json, urllib.request
+h = urllib.request.urlopen(urllib.request.Request(
+    "https://app.sherlock.xyz/bug-bounties",
+    headers={"User-Agent": "Mozilla/5.0"}), timeout=40).read().decode("utf-8", "replace")
+raw = h.replace(chr(92) + '"', '"')
+cards = [json.loads(m.group(0)) for m in
+         re.finditer(r'\{"number":(\d+),"title":"[^"]*".*?"logo_url":"[^"]*"\}', raw)]
+```
+
+Each card carries `number`, `title`, `max_payout_cents`, `display_currency`,
+`live_since`, `last_updated`, `ready` and `severities[]` with
+`deposit_amount_cents`. That covers payout, accepted tiers, deposit and
+page-update date for every program in one fetch; per-program prose and scope are on the plural detail route above. A detail page whose title renders `null Bug Bounty`
+is a stale ID from before the migration, not a live program.
+
+When the plural route is unavailable (an old ID or a removed program), two aggregators fill the gap without login:
+`bbradar.io/program/Sherlock:bounty-<n>` records the in-scope target count, a
+dated snapshot and 7-day scope movement (+N/-N), and
+`bugbounty.fyi/programs/<slug>` mirrors the last policy text, scope list and
+deposit/severity chips. Both lag the live page and can still link the dead old
+URL, so quote the snapshot date and treat them as leads, not scope truth.
+
+With a signed-in session the detail object adds the full `description` prose (reward table, severity examples, eligibility, AI clause,
+disclosure rules) plus:
+
+- `severities[]`: `{severity, deposit_amount_cents}` per tier.
+- `scope.contracts[]`: `network`, `address`, `display_name`, plus optional
+  `audited_repo_name` / `audited_commit_hash` / `audited_file_path`.
+- `scope.repos[]`: `repo_name`, `branch_name`, `commit_hash` and `files[]`, the
+  explicit per-file allowlist. Bucket the list by crate to size the surface
+  before cloning anything.
+- `invite_only`, `deposit_exempt`, `ready`, `submission_severity_notice`.
+
+Program numbers change with a platform migration: an old
+`audits.sherlock.xyz/bug-bounties/<id>` does not keep that number on
+`app.sherlock.xyz/bug-bounty/programs/<n>`. Resolve the mapping from the page
+redirect or an aggregator that logs the move, and re-read the new payload
+instead of reusing the old scope note.
+
+Deposit economics live in the platform docs, not the program JSON. The default
+is 250 USDC native on Polygon (`0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359`).
+Refunds are generous: valid, duplicate, already-known and ordinary-invalid
+reports all refund; only spam, AI-generated or low-quality reports and rule
+breaches (live-network testing, early disclosure) forfeit. On programs reviewed
+by an outside triager the deposit instead goes to that triager. So the deposit
+is a capital lock, not a per-report fee, and the clause to price is the AI one.
+
+Scope pin versus release: the Scope tab pins a `commit_hash` per repo while the
+eligibility prose often requires the latest release running on a live network
+and names the release tag. Measure the gap before auditing:
+
+```bash
+gh api 'repos/<org>/<repo>/compare/<pin>...<branch>' --jq '{ahead:.ahead_by, behind:.behind_by, files:(.files|length)}'
+gh api 'repos/<org>/<repo>/releases?per_page=10' --jq '.[] | [.tag_name, .published_at, .prerelease] | @tsv'
+gh api 'repos/<org>/<repo>/releases/tags/<tag>' --jq '.body'   # protocol version, live-network dates
+```
+
+Audit the release tag, cite the tag and the pin, and treat any fix already in a
+public commit as ineligible even when it is not deployed. A file allowlist is
+not the package boundary either: a Move or framework package named only by
+address stays payable when the list carries no source file for it, so audit the
+deployed package and cite the address.
 
 ## Cantina list API and streamed RSC payloads
 
@@ -558,7 +863,10 @@ its balance is never the funds at risk.
 
 ## Confirm a scope asset is Live before selecting it
 
-An asset added to the scope page is not necessarily deployed. Check three
+An asset added to the scope page is not necessarily deployed. For an address
+scope, one `cast code <addr> --rpc-url <rpc>` per entry settles whether code
+exists (a return longer than `0x` means deployed); it does not prove the
+instance holds funds or is wired into the live proxy. Check three
 things: the scope entry's pinned repo (a private `*-dev` repository whose public
 link 404s is a red flag), the protocol's own deployment manifests across every
 listed network, and a deploy script that only *prepares* an address rather than

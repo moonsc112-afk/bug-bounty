@@ -96,6 +96,12 @@ which documented families the bundles add.
    in the home directory, with `MEDIA:` links. Include the build version, the
    request count, and the rate used.
 
+## Microfrontend and runtime chunk maps
+
+- A shell `main.*.js` of a few kilobytes can be only a loader; the route code lives in numbered chunks. `remoteEntry.js` is a manifest, not the app: Webpack 5 builds chunk URLs at runtime through `__webpack_require__.u`, so a regex for literal `.js` names returns nothing. Load the route in the browser and read `performance.getEntriesByType('resource')` for the actual chunk URLs, or walk the runtime mapping.
+- When the static asset host returns 404/403 to curl but the browser loads the same file, fetch it from the page's own origin with `fetch(url, {credentials:'include'})`; the CDN may require the page's cookies, referer, or origin.
+- Do not put a long fetch loop in one `js()` evaluation. The browser harness has a short evaluate response timeout; a timeout can leave the tab on `chrome-error://chromewebdata`. Fetch a few files per call, persist each result to the workspace, and if the tab is wedged open a new named `session` instead of reusing the stuck one.
+
 ## Pitfalls
 
 - Regex the raw file with `open()` in `execute_code`, not `read_file` output:

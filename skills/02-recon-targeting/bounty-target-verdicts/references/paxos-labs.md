@@ -1,5 +1,8 @@
 # Paxos Labs (Immunefi) — full verdict detail
 
+Not the same target as Paxos on Cantina: for that program (token contracts PYUSD/PAXG/USDG/USDP,
+OFT, Solana minter, vetted 2 Dec 2026) read `references/paxos-cantina.md`.
+
 ## Paxos Labs (Immunefi) — WORKED 25 Nov 2026, F-01 closed at byte-match
 
 Reclassified from the stale 'shortlisted, recon only' list: the artifact inventory found

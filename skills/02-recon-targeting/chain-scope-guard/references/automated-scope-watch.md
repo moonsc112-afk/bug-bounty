@@ -19,3 +19,15 @@ Use when a program's scope includes factory-created children (`count()` and `vau
 - A count increase is not authorization. Append only when the operator authorized that child class; otherwise record the child as a candidate and keep it denied.
 - `--audit` only reports a conflict once both rules exist. A child missing from In Scope but named in Special Rules prose is not a conflict, so run `--explain` on every added address after the write.
 - Do not append an address merely because it appears in Special Rules. Only a rule line authorizes.
+
+## Server-rendered program page hash
+
+When the scope lives in a JS or Next.js program page, hash the address set from the server-rendered HTML instead of diffing rendered text.
+
+1. Fetch the page with a browser user agent and extract every 20-byte address: `addrs = sorted({a.lower() for a in re.findall(r"0x[0-9a-fA-F]{40}", html)})`.
+2. Store `sha256(",".join(addrs))[:12]` plus `len(addrs)` in the same state file as the other watcher keys.
+3. The first run writes the baseline and must not alert. Alert only when the hash or count changes.
+4. Compare the count with the scope tab's stated total before trusting the hash: link and docs addresses on the page inflate the set and make a stable scope look changed.
+5. Include both keys in every heartbeat so a silent watcher is distinguishable from a broken parser.
+
+A page that renders addresses from client-side state only needs a rendered-DOM read; a server-rendered page is deterministic enough to hash.

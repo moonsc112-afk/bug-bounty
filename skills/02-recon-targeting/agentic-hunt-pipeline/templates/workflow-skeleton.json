@@ -1,0 +1,96 @@
+{
+  "kind": "open-kritt-workflow",
+  "version": 2,
+  "workflow": {
+    "name": "replace-with-target-name",
+    "description": "Maps entrypoints, traces flows, and investigates four bug classes.",
+    "extra": [],
+    "levels": [
+      {
+        "depth": 0,
+        "multiOutput": true,
+        "consumesAll": false,
+        "bindPrevious": false,
+        "outputFormat": {
+          "ep_stack": "string",
+          "ep_kind": "string",
+          "ep_label": "string",
+          "ep_handler": "string",
+          "ep_file_path": "string",
+          "ep_line": "number",
+          "ep_actor": "string",
+          "ep_input": "string",
+          "ep_reachability": "string"
+        },
+        "steps": [
+          {
+            "clientId": "step-1",
+            "name": "Map externally reachable entrypoints",
+            "content": "You are mapping the externally reachable attack surface of {{repo_full}} at {{commit_sha}}.\n\nScope: {{repo_scope}}\nDependencies: {{dependencies}}\nConfiguration: {{configuration}}\n\nDetect EVM or Solana production code. Enumerate every distinct entrypoint a remote actor can reach. Exclude tests, mocks, scripts, examples, and dead code. Return a JSON array with keys ep_stack, ep_kind, ep_label, ep_handler, ep_file_path, ep_line, ep_actor, ep_input, ep_reachability. Return an empty array when no production entrypoint exists."
+          }
+        ]
+      },
+      {
+        "depth": 1,
+        "multiOutput": true,
+        "consumesAll": false,
+        "bindPrevious": false,
+        "outputFormat": {
+          "fl_summary": "string",
+          "fl_trace": "array",
+          "fl_terminal_action": "string",
+          "fl_file_path": "string",
+          "fl_line": "number",
+          "fl_input_to_sink": "string",
+          "fl_security_relevance": "string"
+        },
+        "steps": [
+          {
+            "clientId": "step-2",
+            "name": "Trace reachable flows",
+            "content": "Trace production flows from this entrypoint in {{repo_full}}.\n\nEntrypoint: {{ep_label}} at {{ep_file_path}}:{{ep_line}}. Actor: {{ep_actor}}. Input: {{ep_input}}.\n\nMap materially distinct flows. Include every authorization check, or its visible absence, in fl_trace. Identify the terminal action, the input as it reaches that action, and the asset or invariant at risk. Return a JSON array with keys fl_summary, fl_trace, fl_terminal_action, fl_file_path, fl_line, fl_input_to_sink, fl_security_relevance. Return an empty array when no distinct production flow exists."
+          }
+        ]
+      },
+      {
+        "depth": 2,
+        "multiOutput": true,
+        "consumesAll": false,
+        "bindPrevious": false,
+        "outputFormat": {
+          "explanation": "string",
+          "file_path": "string",
+          "line": "number",
+          "malicious_input_example": "string",
+          "summary": "string",
+          "trigger_flow": "array",
+          "vulnerability_type": "string",
+          "malicious_actor": "string",
+          "exploitable": "boolean"
+        },
+        "steps": [
+          {
+            "clientId": "step-3",
+            "name": "Investigate authorization and privilege",
+            "content": "Investigate this flow for authorization and privilege bugs in {{repo_full}}.\n\nFlow: {{fl_summary}}. Trace: {{fl_trace}}. Terminal: {{fl_terminal_action}} at {{fl_file_path}}:{{fl_line}}.\n\nFind concrete missing checks the stated actor can trigger. For Solana, compare the signer to the stored authority. Name the exact guard that would stop the attack. If a guard exists, return an empty array. Stay inside this class. Return the required finding schema or an empty array."
+          },
+          {
+            "clientId": "step-4",
+            "name": "Investigate arithmetic and accounting",
+            "content": "Investigate this flow for arithmetic and accounting bugs in {{repo_full}}.\n\nFlow: {{fl_summary}}. Trace: {{fl_trace}}. Terminal: {{fl_terminal_action}} at {{fl_file_path}}:{{fl_line}}.\n\nCheck compiler version and operation context. Solidity 0.8 checked arithmetic is not a finding outside unchecked or assembly. Show the numeric input and the wrong value or revert. Name the exact guard. Stay inside this class. Return the required finding schema or an empty array."
+          },
+          {
+            "clientId": "step-5",
+            "name": "Investigate state and account validation",
+            "content": "Investigate this flow for state and account validation bugs in {{repo_full}}.\n\nFlow: {{fl_summary}}. Trace: {{fl_trace}}. Terminal: {{fl_terminal_action}} at {{fl_file_path}}:{{fl_line}}.\n\nFind missing owner, type, PDA, seed, or account checks that enable substitution or misrouting. A missing zero-address check is a finding only with a concrete loss, lock, or misroute. Name the exact guard. Stay inside this class. Return the required finding schema or an empty array."
+          },
+          {
+            "clientId": "step-6",
+            "name": "Investigate external calls and reentrancy",
+            "content": "Investigate this flow for external-call, reentrancy, and price-manipulation bugs in {{repo_full}}.\n\nFlow: {{fl_summary}}. Trace: {{fl_trace}}. Terminal: {{fl_terminal_action}} at {{fl_file_path}}:{{fl_line}}.\n\nReentrancy requires a state read or update after the external call that the callee can influence and that breaks a concrete invariant. Name the invariant and the reentrant sequence. A bare call is not a finding. Name the exact guard. Stay inside this class. Return the required finding schema or an empty array."
+          }
+        ]
+      }
+    ]
+  }
+}

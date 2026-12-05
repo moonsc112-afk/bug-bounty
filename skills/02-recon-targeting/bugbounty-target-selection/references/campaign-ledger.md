@@ -37,8 +37,7 @@ change. A parked verified-negative is not an invitation to re-run the same hunt.
 
 - No KYC, PoC not required, $50 submission fee, novice gate, max $500k.
 - Rule: local forks only; no testing with pricing oracles or third-party contracts.
-- Parked at recon: lighter gate than Paxos but no work completed. Do not claim
-  a verdict without running the fork tests.
+- Latest register state: P0 GO 2026-12-04; MultiplierOracle, ScheduledMultiplier, B20AssetParams and RobinhoodStockTokenParams are unaudited and deployed; hunt not started. Do not claim a verdict without running the fork tests.
 - Artifact: `E:/audit/metric/VERDICT-METRIC.md` plus oracle/pool invariant traces.
 
 ## Veda / Boring Vault (Sherlock, live 17 Nov 2026, 22 Nov 2026)
@@ -128,6 +127,42 @@ change. A parked verified-negative is not an invitation to re-run the same hunt.
   `E:/audit/beanstalk/hardhat-protected-final-2026-11-23.md`.
   PARKED, no finding and no $250 staked. Reopen only on a new deployment,
   implementation change, or scope change.
+- Basin + LSD oracle pass 30 Nov 2026: Beanstalk repo re-sync (2 commits, both
+  dex-ui only, zero contract changes), Basin HEAD == origin `ecf6923`. C4 and
+  CodeHawks known issues all fixed on the deployed Stable2 (live probes:
+  `decodeWellData(0,6)` -> [18,6], M-01 case 2.414e18, M-02 converges). MultiFlowPump
+  v1.2.1 delta and every reserve-changing path verified; `sync` calls `_updatePumps`
+  (Well.sol:640), negative PoC `test/PoC_SyncTwaInflation.t.sol` green. LSD oracle
+  math checked against live wstETH/ETH 1.249e18 and ETH/USD 1629.958e8 feeds.
+  Tests: pumps 26 pass (2 FFI-only), functions 26, Stable2 60 (4 testFail naming),
+  well-function regression 36, invariants 7/7, Aquifer 11, WellUpgradeable 15.
+  No payable finding. Artifact: `E:/audit/beanstalk/BASIN-LSD-PASS-2026-11-30.md`.
+  Still PARKED.
+- Web + core pass 1 Dec 2026: web scope has stored HTML injection in the governance
+  proposal body (Snapshot body rendered by mui-markdown 0.5.7 / markdown-to-jsx 7.5.0
+  with raw HTML enabled). Local PoC executes `<svg><script>`; live app inserts the
+  same element into the DOM but the meta CSP `script-src` without 'unsafe-inline'
+  blocks execution (verified on app.bean.money with a canceled test proposal in
+  `genesisconductor.eth`). No Critical web. Core minting mapped: per-well deltaB cap
+  is 1% of BEAN supply and the season mint is the sum across wells; MFP upgrade init
+  deletes the snapshot, timestamp handling is consistent. No new payable finding.
+  Artifact: `E:/audit/beanstalk/BEAN-WEB-CORE-PASS-2026-12-01.md`. Still PARKED.
+- Multi-well deltaB cap harness 1 Dec 2026: `checkForMaxDeltaB` caps each well at
+  1% of BEAN supply inside `capture`; `stepOracle` sums the capped values and `stepSun`
+  mints the sum. Foundry test `test/foundry/sun/MultiWellDeltaBCap.t.sol` pushes two
+  whitelisted wells to the cap and records supply 20,000, cap 200 per well, sum 400
+  (2%), minted 405 (2.025% incl. 5 incentive). Candidate High illegitimate minting,
+  not Critical; caveat: harness sets the TWA via MockPump, real exploit needs to hold
+  each well above the cap  through a season and pay arbitrage. Real-MFP follow-up 1 Dec 2026: Basin test
+  `test/DustWellCapRamp.t.sol` with live params (alpha 0.9993057966, cap 1s, maxRate
+  0.000415714844729) drives the dust WBTC well (40.25 BEAN, 0.00008641 WBTC) to the
+  attacker state (1000 BEAN, 1 WBTC) in ~5 hours, but the TWA deltaB is only
+  20,582 BEAN (0.043% of supply). Reaching the 1% cap needs ~488 WBTC (~33.4M USD)
+  of liquidity for a 70k USD mint, so the attack is unprofitable. Verdict: not
+  submittable as High, keep as design/parameter observation, do not spend the 250
+  USD deposit. Artifacts:
+  `E:/audit/beanstalk/reports/BEAN-MULTIWELL-CAP-DRAFT-2026-12-01.md`,
+  `E:/audit/beanstalk/Basin/test/DustWellCapRamp.t.sol`.
 
 ## Rhea Finance SC (HackenProof, recon 20 Nov, rechecked 24 Nov 2026)
 
@@ -324,11 +359,12 @@ change. A parked verified-negative is not an invitation to re-run the same hunt.
 - On-chain proxy storage resolves SSV_CLUSTERS `0x3611d36a...` and SSV_VALIDATORS `0x9122fded...`; their code hashes equal locally compiled HEAD artifacts after metadata stripping, so the fresh guards ARE deployed. Attestation hash differs only by compiler metadata.
 - Hardhat compile OK. Targeted guard/removal tests 28/28 pass; all 63 unit files 704/704 pass in ~2m. No payable finding from the fresh diff. PARKED, reopen only on new program scope or new deployment. Artifact `Documents/fresh-scan-dan-ssv-deep-dive-2026-11-25.md`.
 
-## Orca (Immunefi, setup 25 Nov 2026)
+## Orca (Immunefi, setup 25 Nov 2026; PARKED 2026-12-05)
 
 - Guard `E:/audit/scope-programs/orca.md` Active with two Solana mainnet program IDs: `StaKE6XNKVVhG8Qu9hDJBqCW3eRe7MDGLz17nJZetLT` (xORCA) and `whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc` (Whirlpools). `--explain` authorizes both; both are executable, BPFLoaderUpgradeable, with ProgramData `7TdF3aLJ...` and `CtXfPzz3...`.
 - Repos cloned to `E:/audit/orca/xorca` (`05fe66b`, 22 Jul 2026) and `E:/audit/orca/whirlpools` (`cc683ec`, 12 Oct 2026); both `declare_id!` values match the program page. Post-18-Aug commits include U256 div edge-case fix, partial checkpoint update, and removal of a legacy migration instruction.
 - RESOLVED in Docker sandbox `beanstalk-large` with Rust 1.85.1 (avoids ethnum transmute issue): `xorca-staking-program` 4/4 pass and `whirlpool` 691/691 pass in 3.34s. Baseline clean; no payable finding yet. Binary check: mainnet program last deployed slot 457152296 (2026-10-15), ProgramData length 10,485,715 bytes, sha256 c422b22f...; local SBF build at HEAD cc683ec with platform-tools v1.54 produced 1,351,976 bytes, sha256 757feb70... . Byte-level match NOT established. Anchor verification also blocked: no local IDL, and `anchor idl build` fails on anchor-syn 0.32.1 (`proc_macro2::Span::local_file` unavailable); Rust 1.96 attempt timed out at 600s. Do not claim a post-audit PoC against live Whirlpools or ask the operator for on-chain account actions; only ask the program team for the deployed commit/build hash. Reviewed post-18-Aug diffs: U256 div edge cases, legacy migration removal, CheckpointUpdateMode::Partial; the overflow fallback drops unclaimed yield, which is not payable Critical and needs unrealistic growth. Toolchain setup: install `1.85.1`, set `RUSTUP_TOOLCHAIN=1.85.1`, clone `orca-xorca` and `orca-whirlpools` under `/home/agent/workspace`. Sandbox logs `/home/agent/workspace/orca-xorca-test.log` and `orca-whirlpool-test.log`. Artifact `Documents/orca-ssv-lanjutan-2026-11-25.md`.
+- Latest state: adaptive-fee zero-liquidity gap Medium proven at instruction level on the deployed dump (LiteSVM); submission kit `E:/audit/orca/submission/ADAPTIVE-GAP-M-01` has REPORT.md, SEND.md, zip and SHA256SUMS verified clean; not submitted. Covered: basic xORCA invariants, checkpoint fuzz, dynamic tick array, swap V2 arithmetic, platform 6-pattern. Deep-vein 5 Dec 2026 closed all three open veins: xORCA multi-user/donation/index NEGATIVE (5 tests, 629 DV); positions bundle/locked/reward NEGATIVE (693 unit tests + 18-check deployed `.so` probe); Token-2022 hook reentrancy NEGATIVE at runtime (`ReentrancyNotAllowed`; E2E blocked on IDL/anchor build); platform 6-pattern clear. Only finding remains the Medium. Fee-on-transfer and metadata `is_mutable` residuals are acknowledged audits (Sec3 2026-08-11 fee config resolved by 2483c19; OtterSec 2024-08-21 is_mutable acknowledged). Full map: `E:/audit/orca/deep-veins/DEEP-HUNT-2026-12-05.md`. Reopen only on a new upgrade.
 - RESOLVED with Docker sandbox toolchain: Foundry 1.8.3 + Echidna 2.4.0 + crytic-compile 0.4.2, installed at `/home/agent/workspace/tools/foundry183`, `/home/agent/workspace/tools/echidna`, and `~/.local/bin`. Target the exact file `test/echidna/SSVMigrationEchidna.sol`, not `.`, or crytic-compile reports the contract as missing. Ran 50,000 tests with 4 workers and seq-len 100: 9/9 echidna properties passing, 0 failures, 0 crash reproducers, coverage 16,649 instructions, corpus 13. Combined with 704 unit tests, the post-update surface remains a verified negative. FINAL ECHIDNA COVERAGE: with the same Docker toolchain, all five harnesses now run clean: migration 9/9, accounting 13/13, clusters 24/24, EB proof 3/3, legacy clusters 2/2. Total 51 properties passing across 250,000 calls, 0 failures. Combined with 704 unit tests, every examined post-update SSV surface is a verified negative. Reopen only on a new commit or deployment.
 
 ## Optimism / OP Stack (Immunefi, 26-27 Nov 2026)

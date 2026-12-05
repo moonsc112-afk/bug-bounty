@@ -1,8 +1,9 @@
 ---
 name: hunt-grpc
-description: "Hunt gRPC vulnerabilities — server reflection enabled (enumerate all services/methods), missing authentication / metadata-stripping on internal endpoints, plaintext gRPC over HTTP/2, internal endpoint disclosure, proto file leakage, gRPC-Web/grpc-gateway transcoding injection, and HTTP/2 Rapid Reset DoS (CVE-2023-44487). Use when target exposes port 50051 / 443 / 8443 / 9090 with HTTP/2, when grpcurl/grpcui detects reflection, when an Envoy or grpc-gateway proxy is fronting a microservice, or when recon reveals a microservice architecture."
+description: "Use when hunting gRPC bugs."
+version: 1.0.0
 sources: hackerone_public, grpc_security_research, cert_cc_advisory
-report_count: 6
+report_count: 1
 ---
 
 # HUNT-GRPC — gRPC Security
@@ -72,6 +73,8 @@ grep -iE 'admin|internal|debug|secret|impersonate|exec|migrate|reset|delete' grp
 ```
 
 **Reflection disabled?** You can still call known methods if you can guess them, or rebuild the descriptor set from a leaked `.proto` (Phase 5) and pass it with `grpcurl -protoset bundle.bin ...`. Reflection-off is a hardening control, not a security boundary.
+
+**Reflection off and no leaked `.proto`? Recover the contract from a first-party client.** Generated protobuf code in a JS, Java, Go, or Python client carries the full method path (`/package.Service/Method`), message names, field numbers, map fields, and enum values in its getters, setters, and serializers. Rebuild a minimal `.proto` from those symbols and call it with `grpcurl -plaintext -import-path . -proto rebuilt.proto -d '<json>' host:port package.Service/Method`. For a desktop helper service, the full recipe is in `electron-app-hardening` §10.
 
 ---
 

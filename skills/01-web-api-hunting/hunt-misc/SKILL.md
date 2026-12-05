@@ -1,8 +1,9 @@
 ---
 name: hunt-misc
-description: Hunting skill for misc vulnerabilities. Built from 225 public bug bounty reports. Use when hunting misc on any target.
+description: "Use when hunting uncategorized web bugs."
+version: 1.0.0
 sources: github, hackerone_public
-report_count: 225
+curation: uncited
 ---
 
 ## Crown Jewel Targets

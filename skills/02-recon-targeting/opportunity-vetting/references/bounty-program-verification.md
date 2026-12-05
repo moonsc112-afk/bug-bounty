@@ -474,9 +474,70 @@ base. AI-generated reports without a runnable PoC are explicitly rejected, so
 agent-drafted findings still need human review. Keep login, KYC and submission
 with the operator.
 
+## YesWeHack (yeswehack.com/programs/<slug>)
+
+The program page is an Angular app; the full program object also sits in a
+`<script id="ng-state" type="application/json">` blob, and the same object is
+served as JSON without auth:
+
+```
+GET https://api.yeswehack.com/programs/<slug>
+GET https://api.yeswehack.com/programs/<slug>/versions
+```
+
+Read first:
+
+- `status` (`V` for visible), `disabled`, `archived`, `public`, `bounty`, `vdp`.
+- `reports_count` plus `stats.total_reports`, `..._last24_hours`,
+  `..._last7_days`, `..._current_month`. A listing announced as a new public
+  program with a long version history and hundreds of reports is a private
+  program going public; the last-24-hour count measures how fast the herd
+  arrived.
+- `scopes[]`: each entry has `scope`, `scope_type`, `asset_value`
+  (`CRITICAL`, `HIGH`, ...). The reward grid is per asset value:
+  `reward_grid_critical` applies to a CRITICAL asset, `reward_grid_high` to a
+  HIGH asset. The headline maximum applies only to the top-valued asset, so
+  quote the per-asset table instead of the aggregator's single ladder.
+- `report_submission_cost` (credits, not EUR), `bounty_reward_min/max`.
+- `out_of_scope[]`, `qualifying_vulnerability[]`,
+  `non_qualifying_vulnerability[]` (often around 50 items), `account_access`.
+- `program_metrics` and `stats.max_reward`/`average_reward` are often null even
+  when reports exist. That means no published paid history, not zero payout.
+
+Versions:
+
+- `/versions` returns `items[]` with `accepted_at`, `status`, `fields`, and a
+  `data` object for the changed fields. The earliest `accepted_at` dates the
+  program even when the tracker says "Launched". The latest `fields` shows
+  whether the change was rules, scopes or bounty.
+- Diff `data.scopes` between versions to see what was actually added. A host
+  migration can keep the same asset name while the asset value drops (for
+  example CRITICAL to HIGH), which lowers that asset's maximum payout.
+- A `Back` event beside `Launched` on the same day means a re-listing, not a
+  fresh program.
+
+Gates:
+
+- KYC is mandatory to submit a report on Bug Bounty programs, not only to
+  withdraw; Dojo is exempt. Read
+  `https://helpcenter.yeswehack.io/en/articles/376519-kyc-verifications-strong-customer-authentication-sca`.
+- Submission cost is in YesWeHack credits. Each program displays its cost; new
+  hunters start with credits, and the one-time refill is +10 after 15 days at
+  or below 2 credits with no open reports. Read
+  `https://helpcenter.yeswehack.io/en/articles/711408-yeswehack-credits`.
+- A billing mandate is mandatory to use the platform and submit.
+- Payouts go through a MangoPay e-wallet in EUR or USD, to a bank account in
+  the hunter's own name. Check
+  `https://docs.mangopay.com/guide/restrictions-by-country` for the country
+  list (Indonesia is in the no-restrictions set), and note Wise or Payoneer as
+  the documented fallback when the local bank cannot receive EUR or USD.
+
 ## Intigriti (app.intigriti.com)
 
-- Public index: `GET https://app.intigriti.com/api/core/public/programs` returns every listed program with `handle`, `companyHandle`, `status`, `confidentialityLevel`, `minBounty`/`maxBounty`, `lastUpdatedAt`, `lastSubmissionAt`, `twoFactorRequired`. In observed data `status: 3` marked open programs and `4` a program independently documented as paused; cross-check with `lastSubmissionAt` before declaring a program open. A submission timestamp later than a claimed reopen is the strongest public proof that reports are being accepted.
+- Public index: `GET https://app.intigriti.com/api/core/public/programs` returns every listed program with `handle`, `companyHandle`, `status`, `confidentialityLevel`, `minBounty`/`maxBounty`, `lastUpdatedAt`, `lastSubmissionAt`, `twoFactorRequired`. `status: 3` is open and `4` is suspended, confirmed against the live page badge (`Public · Suspended`) and the activity feed. Check the badge and the newest suspend/unsuspend entry, never `lastSubmissionAt` alone: that timestamp proves the reopen window was real when the report landed, and a suspend hours later closes it again.
+- Full detail endpoint: drop `/preview` and call `GET /api/core/public/programs/<company>/<handle>` for the whole program as JSON: `status`, `assetsCollection`, `inScopes`, `outOfScopes`, `faqs`, `severityAssessments`, `bountyTables`, `rulesOfEngagements`, `lastActivity`, `submissionCount`, `acceptedSubmissionCount`, `awardRep`, `allowCollaboration`, `skipTriage`. `assetsCollection`, `inScopes`, `outOfScopes`, `faqs` and `bountyTables` are revision arrays ordered oldest to newest, each element carrying `content` and `createdAt`: read the LAST element for current terms and diff neighbours to see what a reopen changed. Reading `[0]` reports a years-old scope.
+- `lastActivity` is the machine-readable liveness record, newest first: each entry carries `timestamp` plus either a `researcher` object (a submission was created) or a `companyName` (a company event). The company events carry no label in JSON; read the human labels from the page's Activity block, which spells out `suspended the program`, `unsuspended the program`, `changed the in scope`, `accepted a submission`, `closed a submission`. The newest entry decides whether the program is testable now, and a program can be reopened and suspended again inside one day.
+- `submissionCount`, `acceptedSubmissionCount`, `totalPayout` and `averagePayout` can be zero or null in the public payload of an old program whose Activity feed shows accepted submissions and a populated leaderboard; do not present them as a payout history.
 - Application-gated programs hide scope and policy until approval: their page redirects to `/programs/<company>/<handle>/preview/detail` and the badge reads Application. `confidentialityLevel: 2` marked the gated program, `4` the ordinary public ones. The only public detail is `GET /api/core/public/programs/<company>/<handle>/preview`, which contains `bountyTable.content.bountyRows` (score band -> min/max per asset tier), `awardRep`, `allowCollaboration`, `skipTriage`, `twoFactorRequired`, `programId`.
 - Jina reader on app.intigriti.com returns cookie-consent boilerplate instead of program detail. Load the program page in a named browser tab and fetch the preview endpoint same-origin: `js("fetch('/api/core/public/programs/<company>/<handle>/preview').then(r=>r.text())")`. Direct cross-origin requests to the non-preview API path can 403, and guessed `/stats` routes 404; do not build the verdict on missing stats endpoints.
 - Tier tables are per score band and per asset tier. The headline maximum applies only to the top score band of the top tier, so transcribe every band instead of repeating the aggregator's "up to".
@@ -484,7 +545,7 @@ with the operator.
 - A sibling VDP with no bounty often sits beside the paid program and may list the paid program's assets as out of scope for the VDP. Treat that list as a hunting hint only; re-read the paid program's own policy once the application is approved.
 - The public detail page in a browser exposes more than the preview API. Read `document.body.innerText` for the per-asset Tier 2/Tier 3 map, the Rules of engagement block (required request header, alias email, automated tooling cap), the Activity feed (suspend/unsuspend events), and payout totals and response times. Do not infer liveness from the `status` field alone: a program can be suspended and unsuspended within hours and still show the open state at the moment you check.
 - When the rules block and the policy prose give different request caps, enforce the lower one and report both. The live rules block is the platform's operational limit, while the prose can state a higher ceiling for what is merely "not accepted".
-- Aggregator tables collapse per-asset tiers into one severity ladder. Use the preview API's `bountyRows[]` with `bountyTierId` together with the live page's asset-to-tier mapping; a wildcard sitting in Tier 3 does not earn the Tier 2 headline.
+- Aggregator tables collapse per-asset tiers into one severity ladder. Use the preview API's `bountyRows[]` with `bountyTierId` together with the live page's asset-to-tier mapping; a wildcard sitting in Tier 3 does not earn the Tier 2 headline. `bountyTierId` is inverted against the UI labels: id 4 is Tier 1, 3 is Tier 2, 2 is Tier 3, so quote the UI label with each asset.
 
 ## Bugcrowd (bugcrowd.com/engagements/<slug>)
 

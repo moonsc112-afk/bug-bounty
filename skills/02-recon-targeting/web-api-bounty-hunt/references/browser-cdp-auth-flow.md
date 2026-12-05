@@ -88,6 +88,8 @@ callback, and the browser is the practical way to drive consent.
 
 ## Pitfalls
 
+- A rendered login form can have zero top-DOM `input` elements when it lives in an iframe with an empty `src` (srcdoc or a custom element). Enumerate `iframe` and shadow-root hosts and attach to the frame before concluding the form is missing; `document.querySelectorAll('input')` on the top document returns `[]`.
+- A form action that echoes `redirect_uri=https://...` is not an open redirect. The parameter being carried proves only that the login page accepts it; prove the post-login redirect to the external origin with a real account before reporting.
 - Do not treat a client-side error message as proof of the check's input; replay
   the credential the server actually honors (token or cookie pair) and compare
   verdicts.

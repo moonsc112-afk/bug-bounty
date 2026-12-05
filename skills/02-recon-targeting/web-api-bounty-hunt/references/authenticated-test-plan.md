@@ -70,7 +70,7 @@ never take their keys:
    balance. The agent then runs the authenticated candidate tests; account
    creation, fee payment and wallet signing stay with the user.
 
-Hand the agent a credential ONE of two ways:
+Hand the agent a credential in one of these ways:
 - **Sign-in link** from the email -> user pastes it to chat -> agent opens it in
   the browser it drives, clicks Continue, gets the auth session cookie. The link
   signs in whoever opens it (often documented/accepted), so it is sensitive — but
@@ -79,6 +79,44 @@ Hand the agent a credential ONE of two ways:
 - **Org API token** -> user mints it on the console's API Keys page, saves the
   secret to a file (chmod 600, never chat/shell history), gives the agent the
   path. The token acts for the org on every API.
+
+### Agent-driven persistent browser profile (user logs in manually)
+
+When the program uses a magic link or SSO and the user will not hand over a token,
+launch a headed Chromium persistent context on a dedicated profile and let the
+user complete the login in that exact window. The agent controls the browser
+process; the user controls the credentials.
+
+- One profile and one state file per environment (`work/auth-prod-profile`,
+  `work/auth-prod-state.json`; repeat for stage). Never reuse the user's daily
+  profile.
+- Poll `context.storage_state()` every few seconds and write it atomically to the
+  state file. Also write a status JSON with the current URL, title, cookie count
+  and cookie names so the agent can see when login completed without screenshots.
+- The user must open the magic link in this window. If the page lands on
+  `/sign-up` for an existing account, click Sign in instead of creating a second
+  account.
+- Treat the state file as a secret: it holds session cookies and localStorage.
+  Never attach it to a report, paste it in chat, or copy it into a wide directory.
+- After login, reuse the same persistent context for the authenticated tests, or
+  load the state file into a new context. Verify the active identity before
+  testing.
+
+**System Chrome + CDP variant.** When the program blocks Playwright's bundled
+Chromium or needs the installed Chrome (enterprise SSO, policy extensions),
+launch the installed Chrome with remote debugging on a dedicated audit profile:
+
+```bash
+chrome.exe --remote-debugging-port=9222 --user-data-dir="E:/audit/<target>/work/chrome-auth" --no-first-run --no-default-browser-check https://app.example/login
+```
+
+Let the user complete the login in that visible window. Attach with Playwright
+`chromium.connect_over_cdp("http://127.0.0.1:9222")`, take `contexts[0].pages[0]`,
+and keep the same window for the authenticated probes. Verify the post-login URL
+and active identity before testing. Never point it at the user's daily profile;
+the profile directory holds session cookies, so treat it as a secret and delete
+it after the engagement. On Windows the binary is
+`C:/Program Files/Google/Chrome/Application/chrome.exe`.
 
 ### Sanitized capture handoff (user keeps the session)
 
