@@ -32,6 +32,8 @@ Program facts are read live from the HackenProof API. The audit facts below come
 ## Confirmed negative ledger
 
 - `CallDispatcher` residual harvest PoC: `evm/tests/foundry/DispatcherResidualPoC.t.sol`, local log `E:/audit/hyperbridge/dispatcher-poc.log`. Matches S2-13, not eligible.
+- Current-code S2-13 reproduction: `evm/tests/foundry/IntentGatewayPredispatchHarvestPoC.sol`, log `E:/audit/hyperbridge/predispatch-harvest.log`. `[PASS] testPredispatchHarvestsDispatcherBalance() (gas: 247179)`: seeds 1,000 USDC on the dispatcher, places a 1 USDC predispatch bait, sweeps 1,001 USDC, credits 1,000 USDC to the attacker commitment, then cancels. Same accepted S2-13 root cause, not a new report.
+- IntentGateway invariant campaign: `evm/tests/foundry/IntentGatewayInvariantTest.sol`, log `E:/audit/hyperbridge/intent-invariant.log`. Smoke result `[PASS] invariantHandler() (runs: 10, calls: 300, reverts: 0)` after constructor-only token configuration and `try/catch` for expected invalid shapes. No under-collateralization or double-finalization found.
 - `EvmHost.dispatch` native overpayment PoC: `evm/tests/foundry/EvmHostOverpayPoC.t.sol`, local log `E:/audit/hyperbridge/evmhost-overpay-poc.log`. Excess native is refunded by the router to the host, and `receive()` comments call it dust collection. Weak, likely intended behaviour.
 - `order.output.call` can touch orphan dispatcher balances after a full fill. Same root cause as S2-13, duplicate risk.
 

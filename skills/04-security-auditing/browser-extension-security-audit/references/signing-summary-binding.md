@@ -49,3 +49,27 @@ request.
 Pending-transfer stores reparse a saved summary on recovery. The expectation
 must come from the prepared command or payload fingerprint in storage, not from
 the summary's own fields; otherwise a tampered stored summary can validate itself.
+
+## Mode and account selection
+
+The summary-to-payload check assumes a single signer. Enumerate every signing mode the
+request parser accepts (current, legacy/address-index, derived-account, hardware) and
+check that each one selects the key the user approved.
+
+- Check reachability at the provider factory, not only the typed dApp SDK. A chain
+  provider often exposes a generic `request({ method, params })` that forwards arbitrary
+  params to the background handler; a typed method can omit the mode field while the
+  generic path accepts it.
+- Read the background dispatch to find which parameter slot carries the mode object,
+  then prove the dApp can fill that slot.
+- Prove the divergence in the seeded E2E: record the approved account and the approval
+  page's visible fields, then compare the returned address, pubkey, or recovered signer
+  with the approved account. An `originAddress`-style field often names the approved
+  account while the signature comes from a different key.
+- A mode that resolves to the same address as the default for the test wallet is a
+  label, not a finding. In one Zcash wallet, `legacy_index0` signed with the approved
+  account's transparent index 0 and returned the same address as `current`; `derived`
+  used the derived-account sentinel and returned a different address with the current
+  address as `originAddress` while the approval showed only the message.
+- The approval payload omitting the signing address and mode is part of the impact, not
+  a separate finding; state both.

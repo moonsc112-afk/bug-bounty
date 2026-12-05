@@ -55,3 +55,13 @@ Use this when the target ships source rather than only an APK. The boundary rule
 - Check the manifest `exported` attribute first. A receiver with `exported=false` and no intent filter is not reachable by a third-party broadcast, regardless of what its action strings suggest.
 - PendingIntent flags `0xc000000` mean FLAG_UPDATE_CURRENT | FLAG_IMMUTABLE. A helper that clears FLAG_MUTABLE and ORs FLAG_IMMUTABLE closes the extras-tampering path.
 - Verify the receiver base class's caller-scope check (signature or trusted-caller verification) before treating a forged decision broadcast as a HITL approval bypass.
+
+## Widget providers with Parcelable state
+
+- An `AppWidgetProvider` is a broadcast receiver. Exported widget providers accept explicit broadcasts even when their intent filters only name system actions; check `onReceive` for custom actions such as `ACTION_OPEN_APP` and `ACTION_VIEW_ALL`.
+- If the action reads a `Parcelable` extra (for example `EXTRA_ACTIVE_STATE`) and turns a getter such as `deeplink` or `viewAllUrl` into `Intent(ACTION_VIEW, Uri.parse(...))` with the target package, a third-party app can forge the Parcelable by redefining the same FQCN and field order. Build the helper APK and observe `START u0` and `BAL_ALLOW_SAW_PERMISSION`.
+- Test each action separately; they can read different getters. Rate the impact by where the URI lands: a bare app screen is Medium/Low, a WebView load or a state change is higher.
+
+## Deep-link route enumeration
+
+- Before fuzzing a `DeepLinkActivity`, decompile its route enum and list the sensitive route classes (`LoginByToken`, `PushApproval`, `Transfer`, `WalletFreeze`, `OpenSOS`). They tell you which URIs are worth carrying through a forged-Parcelable broadcast; a route that only opens a screen is not impact, while a route carrying a token or challenge session may be.

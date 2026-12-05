@@ -39,6 +39,10 @@ repeating the claim, before writing a report, and before spending local compute.
 - Host tools used for triage: `curl`, `gh search code`, `python3`, `git`.
 - For benchmark images and MCP grading, follow `references/runtime-setups.md`.
 - For real Chrome builds, follow the same reference file.
+- For a public page that must reach a loopback WebSocket, follow
+  `references/loopback-websocket-lna.md` before claiming cross-origin
+  reachability; current Chromium and Chrome block it by default and a launch
+  flag is a test condition, not an attacker capability.
 - For a web3 UI-versus-wallet signing differential, follow
   `references/web3-wallet-differential.md`.
 - For a Web3 frontend fund-theft chain that needs an asset-scope gate before the
@@ -46,6 +50,9 @@ repeating the claim, before writing a report, and before spending local compute.
 - For a flow that depends on the operator's own logged-in browser, use
   `computer_use` to drive the real desktop Chrome window; the browser tool's
   local profile is a managed copy and does not share the operator's sessions.
+- For a dedicated audit-only system Chrome profile where the operator logs in and
+  the agent attaches over CDP, see the authenticated-test-plan reference in the
+  `web-api-bounty-hunt` skill ("System Chrome + CDP variant").
 - For debugging low scores and hidden defects, follow
   `references/failure-patterns.md`.
 - Keep durable artifacts under

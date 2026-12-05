@@ -1,7 +1,7 @@
 ---
 name: solana-bounty-onchain-poc
 description: Use when proving Solana bugs against deployed bytecode.
-version: 1.0.1
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 metadata:
@@ -46,6 +46,8 @@ the path is dead; rebuild the payload from a current mined tx before redesigning
 
 ## Harness (solana-program-test)
 
+- Legacy repo pinned to a 2022 stack: build with the matching Solana release's `cargo-build-bpf` and the devnet compile-time addresses, then run with `BPF_OUT_DIR` so `realloc` works. Full recipe: `references/legacy-toolchain-bpf-tests.md`.
+
 - Deps: `solana-program-test = "2"`, `solana-sdk = "2"`, sha2, tokio. First build ~15-25 min (huge dep tree); CARGO_BUILD_JOBS=4 on 6GB WSL; CARGO_TARGET_DIR on native ext4 (/root/.cache), never /mnt/e.
 - Loading: `ProgramTest::default()` → `pt.prefer_bpf(true)` → `pt.add_program(name, id, None)`; fixture at `tests/fixtures/{name}.so` relative to cwd. ORDER MATTERS: prefer_bpf must be set BEFORE add_program (new() registers with the flag's current value; setting it after gives "Program processor not available").
 - A signer-gated replay is NOT closed just because the mainnet actor's key is unavailable. In ProgramTest substitute a generated keypair as that actor, make it the fee payer, re-derive its dependent PDAs with `Pubkey::find_program_address` (for ATAs the seeds are `[wallet, token_program, mint]` under the associated-token program id), synthesise those token accounts, and let the program's own `has_one`/signer constraints pass. Declare the substitution as an eligibility risk in the report, but never tell the operator the route is impossible before trying it.
@@ -63,6 +65,27 @@ the path is dead; rebuild the payload from a current mined tx before redesigning
 - Always run a CONTROL differing only in the bug-triggering parameter (e.g. gap dt=period vs period-20s) — a flipped outcome is the strongest proof. Build the MITIGATION demo in the same harness as well: a feed of `source` + `bound` + `CappedFloored(cap == floor)` where a real swap moves the source entry while the clamped entry stays at 0,0000 % proves in one table that the protections you are NOT claiming to break do hold — evidence a reviewer would otherwise have to take on faith, and the honest counterweight to an aggressive severity claim.
 - Program logs: env-gated dump of res.metadata.log_messages shows anchor msg! output (error names/numbers) — essential for diagnosing rejected refreshes.
 
+## Bankrun router-hook PoC (mock external DEX)
+
+When the vulnerable code is a router's `before_invoke` / `after_invoke` account close, lamport refund, or balance-delta hook, Bankrun can exercise it without the real DEX. Build a minimal mock SBF, copy it to `target/deploy/<name>.so`, and pass `{ name, programId: <real external program id> }` to `startAnchor`:
+
+```ts
+const context = await startAnchor("", [
+  { name: "mock_pumpfun", programId: PUMPFUN_PROGRAM_ID },
+], []);
+```
+
+The mock is only a harness. It proves the router hook, not payability. The real external program and live funded state are still required for a submittable finding.
+
+Rules that decide whether the harness runs:
+
+- Refresh `recentBlockhash` from `context.banksClient.getLatestBlockhash()` on every send. A fixed `context.lastBlockhash` dies with `Blockhash not found` after enough setup transactions.
+- For a positive post-swap output with no mint authority, use WSOL as both source and destination mint: the mock transfers one lamport to the destination WSOL account and calls `SyncNative` (`data = [17]`). Do not route mock output through an SA-owned vault, the router allowlist returns `UnexpectedSaTokenAccount`.
+- A close/refund hook needs the authority PDA funded above `MIN_SOL_ACCOUNT_RENT` before the call, or the post-CPI rent check reverts. The refund is capped by `SOL_DIFF_LIMIT`.
+- Check whether `source_token_sa` / `destination_token_sa` is bound to the payer. A close/refund hook can sweep any funded SA-owned account when it is not. Before calling it a live loss, scan all SA-owned token accounts for both SPL Token and Token-2022; only a WSOL SA account can yield more than rent, because `CloseAccount` rejects a non-WSOL account whose token balance is nonzero. An empty WSOL result means a latent hardening gap. The close shape recurs across pumpfun, boopfun, moonit and sugar-money, but the refund is not identical: pumpfun, boopfun and sugar-money refund the full authority difference to the payer; moonit refunds only `TOKEN_ACCOUNT_RENT` and leaves the rest in `authority_pda`, so report victim loss separately from attacker gain. Mock account indices are per adapter: build the mock against each adapter's instruction account order, not the remaining-account parse order (table in references/bankrun-router-hook-poc.md). Sugar's `before_invoke` reads its `wsol_program` slot as the token program, so pass the Token program there or `CloseAccount` fails with `IncorrectProgramId`.
+
+Full setup, the mock build recipe, the per-adapter account-index table (Pumpfun/Boopfun/Sugar/Moonit), and runner traps: references/bankrun-router-hook-poc.md.
+
 ## Live config survey (RPC, no indexer)
 
 - Static check FIRST: grep the candidate consumer program's source for oracle/price references (e.g. `scope`, `market_price`) — zero references rules out direct consumption cheaply, before any on-chain scan. Indirect consumers (vaults pricing via lender reserve exchange rates) are already covered by the lender-reserve scan; say so explicitly instead of listing them as "unverified".
@@ -75,6 +98,7 @@ the path is dead; rebuild the payload from a current mined tx before redesigning
 - Classify what each consumer actually RELIES on, not just that a reachable primitive exists: the price is the RAW price chain (multi-entry chains multiply), while the twap chain is only a tolerance guard — and that guard is VOID when (a) the twap requirement is absent (twap-divergence config = 0 → check skipped, flags set unconditionally), (b) twap chain == price chain (self-comparison), or (c) the twap is derived from the SAME manipulable source as the price — the class a tracker/stateful-logic bug defeats, because it fast-forwards the guard together with the price. Report consumers reserve-by-reserve by class.
 - Re-verify every claimed consumer from LIVE accounts before any severity claim: re-parse chain arrays + consumer config scalars, record scan-vs-live drift (0 drift = saved scan faithful), and re-run the consumer scan fresh each session (a saved scan can miss reserves). Quote source-pool depth (vault balances) so impact has an economic basis.
 - Per-chain account layouts, the consumer-classification table and the pool-depth recipe: references/live-consumer-survey.md — Step 4b there is the closure-walk rule that stops a `twap_chain=[]` row from being read as unprotected (a clamp inside the chain can pin the value), and the cap-only-clamp shape worth flagging as a fix requirement.
+- Read an SPL multisig mint authority's THRESHOLD, not just its existence: `m`, `n` and the signer list live in the multisig account. `m=1` with a program PDA as one signer means that PDA alone satisfies the mint authority, and the human authority key is the only control; report the threshold and each key's owner/data (a system-owned 0-data account is an EOA, not a multisig). WHY: a six-signer multisig reads as a strong control until the threshold shows one signer is enough, which decides whether a key-compromise story is centralization (out of scope) or a program bypass.
 
 ## Consumer-side (borrow) PoC — full recipe in references/
 
@@ -92,151 +116,6 @@ pipelines that satisfy anchor `check_refresh_ixs`, the harness pitfalls (owner =
 signer sets), and the degenerate-CappedFloored clamp gate that decides whether a proven
 manipulation is actually monetizable.
 
-## Deployed bytecode vs public source (check before claiming any path)
-
-A repo copy can lag or lead the deployed program. Four cheap checks, all load-bearing on a claim:
-
-1. **Instruction inventory from the .so, cross-checked against the SDK IDL.** Extract CamelCase runs and keep the `*Instruction` names; that is the deployed dispatch set without disassembly. The `.so` stores the log literals CHUNKED (`Instruction: InitFarm` then `sForReserve` in the next run), so a plain string pass under-reports badly — diff the official SDK IDL's `instructions[]` against the repo's `pub fn` list instead: identical sets mean no hidden handler exists to audit, and a source-only name (Kamino: `execute_obligation_order` in 67 source fns vs 66 IDL entries) is the real delta. A path whose instruction is absent from the deployed set does not exist on chain, whatever the source says (Kamino KLend: `SetObligationOrder` present, `ExecuteObligationOrder` absent — and the source-side `premium/(1-delta)` monetisation died with it).
-2. **Call it with the repo's discriminator.** Anchor answers `Custom(101)` (`InstructionFallbackNotFound`)
-   when the discriminator matches nothing — proof by execution, not by strings.
-3. **Grep the .so for a phrase a code path logs.** A distinctive `xmsg!` fragment from the source is either
-   in the deployed build or not: absence means that path does not exist on chain, presence means the
-   surrounding message pool is a usable specification of the deployed build's validation ORDER and its
-   bounds. "Invalid <field>, must be greater than 0" with no upper clamp tells you the field accepts any
-   larger value — which decides whether a live config is an operator mistake or a permitted reading.
-4. **Panic-path handler inventory.** Embedded source paths (`programs/<x>/src/handlers/handler_*.rs`) list
-   the handler families the deployed build carries, which settles ambiguous dispatch-name lists.
-5. **Let it list its own preconditions.** A refresh-gated program answers a rejection with the exact sequence
-   it demands: KLend logs `Required ix <N> <Kind>` plus the `(pubkey, index)` pairs that instruction must
-   carry — in one measured case `RefreshFarmsForObligationForReserve` (naming a `reserve_farm_state` the
-   public `Reserve` does not declare), then `RefreshObligation`, then `RefreshReserve`. Build the named
-   sequence instead of redesigning account lists, and read the reply as a specification of which layers the
-   deployed build has that the public source lacks.
-
-Every rejection is a fact about the deployed build — the error codes form a reconnaissance loop, not noise:
-
-| error | meaning | what to do |
-|---|---|---|
-| `Custom(101)` `InstructionFallbackNotFound` | discriminator matches nothing | the path is absent from the deployed dispatch |
-| `Custom(102)` `InstructionDidNotDeserialize` | the NAME is dispatched, the argument payload is wrong | read the handler's `pub fn process(ctx, …)` signature and append exactly those args after the discriminator — KLend's `refresh_obligation_farms_for_reserve` takes `mode: u8` (`0` = collateral); a recognised name plus 102 is a client-side ABI gap, never a dead path |
-| `Custom(6051)` `IncorrectInstructionInPosition` | the refresh-sequence contract was violated; the program reprints `Required ix <N> <Kind>` plus the `(pubkey, index)` pairs each must carry | the printed order is the REVERSE of the transaction order (the checker maps `Required[0]` to `current−1`) and any farms refresh must be appended a second time AFTER the gated instruction, since it lands in both the pre and the post contract; place the instructions that way, keep the asserted account positions, then check the GATED instruction's own variant: when a contract-conforming sequence at the demanded positions and accounts still rejects 6051, read the official SDK IDL for a `…V2` variant of that instruction and grep the ELF for its CamelCase name to confirm dispatch — KLend's redeem-withdraw V2 adds `farmsAccounts` (`[obligationFarmUserState, reserveFarmState]`, both writable) plus `farmsProgram` at the account-list tail, and taking that shape is what turned 6051 into an accepted withdrawal. A residual mismatch is a client-side ABI gap; keep reading the IDL, not the repo's handler |
-| `Custom(6009)` `ReserveStale` | `refresh_obligation` wants a reserve whose `last_update.slot` equals the CURRENT slot, while the required order puts `RefreshReserve` after it | the program-test bank clock is fixed, so refresh the reserve in a transaction of its own first; the freshness carries into the main transaction |
-| `"Padding fields must be zeroed"` | argument layout drift | rebuild the args from the official SDK's IDL, not the repo's struct |
-
-Chain build and run so a failed compile CANNOT fall through to the previous binary: `cargo build … | grep -E 'error|Finished' && ./bin` exits with grep's status and silently reruns yesterday's artifact, whose output then reads like a fresh result of the new code. Use `cargo build --bin X || exit 1` (or assert on a line only the new build prints), and when a run contradicts the patch you just applied, suspect the stale binary before suspecting the program.
-
-Measure the state gates too: read the flag bytes the handler checks (e.g. Kamino's
-`obligation_order_creation_enabled` at `repr(C)` offset 3306 of the market account — 0 in all 52 markets)
-and confirm the offset by letting the deployed program enforce it: patch the fork byte and watch the
-`OrderCreationDisabled` gate open. Map the whole flag block from the SDK IDL's ACCOUNT layout rather than the
-source's declaration order — the IDL lists fields in deployed order, so anchoring one verified flag offset on
-its sequence reads the neighbours (with `obligationOrderCreationEnabled` pinned at 3306, the two live bytes at
-3310/3311 resolve to `borrowOrderCreationEnabled`/`borrowOrderExecutionEnabled`, i.e. the reachable live
-surface is the borrow-order book, while obligation-order creation stays 0 in every market).
-
-### Kamino order args (deployed layout, differs from master)
-
-`set_obligation_order(index u8, order)`, order = 128 B: `condition_threshold_sf u128`,
-`opportunity_parameter_sf u128`, `min_execution_bonus_bps u16`, `max_execution_bonus_bps u16`,
-`condition_type u8`, `opportunity_type u8`, `padding1 [u8;10]`, `padding2 [u128;5]` — both paddings zeroed,
-no trailing `min_expected` argument. Master declares named mint fields plus that trailing argument; sending
-that shape is rejected with "Padding fields must be zeroed". Re-derive such layouts from the official SDK
-tarball's IDL (`npm pack @kamino-finance/klend-sdk`, then `src/idl/*.json`) instead of guessing.
-
-### Remaining-accounts counts are per-call, not static
-
-`refresh_obligation` wants exactly `deposit_count + borrow_count` **at that moment** (`utils/accounts.rs`
-parse). One reserve works before a borrow and fails after it with `Custom(6006)` plus an explicit
-`expected_remaining_accounts=…, actual_remaining_accounts=…` xmsg — read that xmsg from the logs before
-redesigning account layouts.
-
-When 6006 instead names a specific collateral index whose stored slot is zeroed/default, feed EVERY slot
-from zero through the highest populated one with its literal stored pubkey before redesigning anything. If
-that faithful per-slot list still rejects, the mismatch is the deployed build's own view of the obligation,
-not the client ABI: classify the candidate as blocked-by-deployed-view and stop tuning account order.
-
-When a successful withdrawal's account list OMITS the debt reserve because the build counted no borrow, the
-stranded liability is proven structurally: a transfer that never receives an account cannot decrement its
-borrow aggregate, and if the program closes the obligation in the same transaction the debtor identity is
-gone too. Prefer that argument over hunting for the aggregate's byte offset, and quote the dollar figure as
-"recorded on the obligation", not "read from the reserve". A panic log's `file:line` also belongs to the
-DEPLOYED revision, so reading that line in the repo copy can name an unrelated function; verify the framing
-bytecode first rather than treating the printed line number as a source pointer.
-
-### Obligation borrow entries (deployed KLend)
-
-Borrow slots start at **1208** with stride **200** (the u64 at 1184 is `lowestReserveDepositLiquidationLtv`, not a slot), and the borrowing reserve pubkey sits at **entry+24** — not at
-the entry's head, where the bytes are rate/amount data that decodes into plausible-but-nonexistent
-pubkeys. Next to the deposits (96, stride 136) and the SF totals at 2208/2224/2240/2256
-(deposited/borrowed/allowed/unhealthy); the deployed build's own active-borrow flag `hasDebt` is at **2287** and a 0 there means no liquidation can be built on the account however large its stored debt fields are. Derive all of it from the SDK IDL's `types.Obligation.fields` — IDL order IS deployed order, whereas a source struct walk drifts. Scan the whole account for
-program-owned pubkeys to settle such an offset instead of probing candidate field positions: on a $48M
-obligation that scan named the market, both deposit reserves and the debt reserve in one pass, while four
-hand-guessed offsets had found nothing.
-
-### Borrow-order book (the live order surface): guarded — do not re-audit
-
-`borrowOrderCreationEnabled`/`borrowOrderExecutionEnabled` are the flag bytes that are ON in live markets
-(see the flag-block rule above), so the reachable order surface is the borrow-order book, not obligation
-orders. The fill path (`handler_fill_borrow_order.rs` v2 + `state/borrow_order_operations.rs`) was audited
-(Nov 2026) and holds: destination bound to the order's stored `debt_liquidity_mint`/
-`filled_debt_destination` (`check_accounts_match_order`), expiry (`BorrowOrderFillTimeLimitExceeded`),
-amount caps (`BorrowSize::AtMost` + `min_borrow_order_fill_value` + `check_order_remaining_debt_value`),
-rate ceiling (`reserve_config.max_borrow_rate_bps() > order.max_borrow_rate_bps` → reject; a config max,
-so conservative in the right direction), term + maturity (`is_term_satisfied` against the configured term
-and against `seconds_until_maturity`), and the exec-enabled gate. The filler drives the borrow as
-`owner = payer` — by design for a standing order, and the guards above are what make it safe. Still unread:
-the rollover-execution body and the state of the two rollover/migration flags (their bytes sit outside the
-market's mapped flag block).
-
-### Market-wide autodeleverage: no floor, no rate cap — measure debtors first
-
-The deployed build lowers the LTV at which *anyone* may deleverage a reserve's positions once that
-reserve's deposit or borrow limit is crossed: `eligible = 1 - bps_per_day/10_000 * days`, from 100 % down,
-saturating at zero (no floor), and the only deployed bound on the rate is "greater than 0" — live values
-reach 7200 and 48000 bps/day. This is a config-class lever, not a proven loss: of 1400 obligations touching
-the seven reserves with enabled clocks and 0 % thresholds, **zero** carried a borrow the deployed build
-recognises, and a liquidation must repay debt. Establish the debtor population (the deployed build's own
-`borrow_count`, see above) before attaching any severity to an autodeleverage finding. Then test the two sets
-for DISJOINTNESS instead of scanning one side: match every obligation's borrow entries (stride 128, reserve at
-entry+24) against the clock-running reserves, and read each matched reserve's `autodeleverage_enabled` — a
-borrower population sitting on feature-off reserves, plus enabled reserves with no borrowers, means the branch
-has no reachable victim whatever the clocks say (measured: 148 reserves with running clocks, a healthy
-$5.3 M borrower among 40 on them, and `enabled=0` on every reserve those borrowers touched). One-sided matching is the classic error: the branch fires on EITHER a crossed deposit limit on the obligation's collateral reserve OR a crossed borrow limit on its debt reserve, so also collect the obligations that DEPOSIT each clock-running reserve and screen those through the deployed build's own `hasDebt`/`borrow_count` before claiming a victim — on this population the deposit side surfaced 1,157 obligations and every one was a debtless ghost, which makes the branch inert for the opposite reason and is itself the finding (references/liquidation-refresh-contract.md). Two doors in this family are closed by ABI evidence, not prose: the SDK IDL gives `markObligationForDeleveraging` a `lendingMarketOwner` signer, so permissionless marking is not the route in; and the withdraw-ticket *progress callback* IS in the SDK IDL, but on the instruction named `enqueueToWithdraw` (accounts `progressCallbackCustomAccount0/1`, arg `progressCallbackType`), not on an instruction whose name contains `ticket` or `callback`. Search an IDL by instruction SEMANTICS and by account/arg names, never by a user-facing concept word: a name-only grep reports a false 'not in the IDL' and sends you to a needless ELF hunt. The deployed ELF independently carries `WithdrawTicketProgressCallbackAccountsMissing` / `InvalidWithdrawTicketProgressCallbackConfig`. A hand-built probe with two dummy custom accounts established the enum: `progressCallbackType` 0 and 1 deserialise and then hit `Custom(3012)`, 2 and 3 return `Custom(102)` (`InstructionDidNotDeserialize`). Proving arbitrary CPI still requires satisfying the 3012 gate, so park it with that named condition rather than claiming a clean surface.
-
-Read the clocks
-at their validated offsets, not guessed ones (`DEP_TS=280`, `BOR_TS=288`, feature flag at config base
-`4856+94` on an 8624-byte reserve) — a self-calibrated sweep over hand-picked byte ranges returns a silent
-zero that reads as "no affected reserves".
-
-### Reading live scalars without an IDL
-
-Walk the repo's structs for RELATIVE offsets only, then calibrate the absolute base on live data: find a
-field whose value pair is unique and self-describing (a reserve's `(loan_to_value_pct, liquidation_threshold_pct)`
-pair pinned the config base in one scan), take `base = anchor_offset − relative_offset`, and confirm with two
-independent witnesses — values the deployed program itself enforced (vault accounts its own constraints
-accepted, an available-liquidity number that produced an insufficient-liquidity error) and the plausibility of
-the whole population's values for the neighbouring fields. A text walk mis-sizes nested structs and drifts
-silently (`LastUpdate` read as 8 B instead of 16 shifted every later field by 8), and a struct-size assert
-against the live account size catches only whole-struct errors, not shifted fields. A conservation-identity search (`mint_supply ≈ available + borrowed`) is only as good as its inputs: a collateral-mint offset learned on ONE reserve is not universal, and `mint_supply < available` on another reserve proves that input is wrong, not that the reserve is broken. Reject a winning hypothesis whose decoded value is 0 on every reserve: that is a padding field, not an aggregate. A search that passes those checks still counts only as a verified negative on the method, not as evidence that reserve accounting is sound.
-
-Before joining a saved sweep JSON to fresh RPC reads, decode one sample row end to end: print the keys the
-row actually carries (not the ones you remember writing) and read one known field from one account.
-A stale key name or a `dataSlice` shorter than the field yields zeros, and zeros read as "no positions" — the shape of a silently empty result. When changing what a tuple holds, change its serializer in the SAME edit: an `enabled` byte replaced by a day count but still saved under the old keys silently becomes `None` at join time. For autodiscovered address sets, print the snapshot's first few hundred bytes and assert the collected values' owner/size profile against one known member before trusting any zero: a recursive collector takes the FIRST string-valued key it finds, so a snapshot whose reserve field is `pk` yields a set of `mint` addresses instead, and successive scans then "discover" zero hits for entirely different reasons. An **empty per-entry array** in a saved scan is the same trap one level deeper: a row whose `borrows` list is empty while the obligation's own account plainly carries debt means the entry parse failed, so take health from the obligation's aggregate totals (they were cross-checked row by row) and never quote per-entry breakdowns from a source you have not validated on one known-positive row.
-
-**Resolve an account set from the instruction that already touched it.** When a byte-level read cannot pin an address, stop reading hex and read the chain instead: `getSignaturesForAddress(<the account you care about>)` → `getTransaction` (decode per the traps above) → the matched instruction's account list is ground truth exactly as the deployed program used it. An obligation's own `refresh_obligation` transaction lists its deposit reserves then its borrow reserves in the deployed build's own counting order — that resolved a debt reserve after two blind offset attempts failed — and the same list is evidence of how the deployed build COUNTS that account's state.
-
-**Find a PDA by asking the chain, not by hand-rolling curve math.** Accounts that no imported helper can derive (a farm user state, a per-owner metadata account) fall out of a 256-way bump sweep: build every candidate as `sha256(seeds ‖ bump ‖ program_id ‖ "ProgramDerivedAddress")` and send them in ONE `getMultipleAccounts` — the address that resolves to a real account owned by the expected program is the PDA, and the sweep doubles as proof that the account exists (a 920-byte farms user state turned up at bump 255 this way). Take the seed recipe from the repo's own helper rather than the docs (`utils/seeds.rs`: KLend's obligation farm user state is `[b"user", farm_state, obligation]` under the farms program id), and when the source's `farm_collateral`/`farm_debt` offsets read as non-existent addresses on the live reserve, treat the farm state the deployed build names in its required-ix log as the real one — the deployed layout has moved those fields. With no farm named, resolve the pointer by scanning the reserve's 32-byte windows for an account owned by the farms program (validate the scan on a reserve whose farm state is known first), and expect a FARMLESS reserve to need no farms step at all: the deployed build answers `NoFarmForReserve` (6050) and the gate moves to the plain V1 path, so classify candidates by whether the deposit reserve has a farm before assembling the transaction.
-
-**A stored aggregate is not the deployed build's view, and the common benign cause is a completed repay.** Before calling a non-zero stored debt field a defect, byte-verify three things on every victim: the active-debt flag (`hasDebt`), the occupancy of the borrow slot array (count of non-zero bytes across the full region), and the stale flag. A cleared flag, an empty slot region, and `stale=1` together describe the intended post-repay state. In that state a refresh recomputing zero borrows, a full collateral withdrawal, and `ObligationBorrowsZero (6023)` on liquidation are all expected behaviour, not a freeze or an extraction. Derive the borrow-region base and stride from the SDK IDL's account `types` order, not from a source struct walk or a `0xff` marker: an off-by-24 read lands in padding and manufactures a fake "borrow region" full of sentinel bytes. A control with `hasDebt=1` and populated slots is mandatory, but reaching liquidation math on the control proves only that the wiring works, it does not convert the repaid victims into findings. When a byte-level check disproves a class, retract it in the same pass across the finding file, coverage ledger, draft, addendum, send guide, and checksum manifest, then re-verify with `sha256sum -c`; a stale claim left in any active artifact is what gets submitted. Consequence for the lending money paths: references/lending-money-paths.md.
-
-### Token-2022 mints and optional account slots (fixtures)
-
-When a fixture mint is Token-2022, the harness needs that program loaded, and `add_program` only accepts names it recognises from the fixtures directory: dump the on-chain Token-2022 programdata ELF to `tests/fixtures/tokenzq.so` (the name is recognisable, "token2022" is not) and register it as `tokenzq`. Then match the token program slot to the SIDE whose mint is T22 — the repay/liquidity mint's program guards the repay accounts, the collateral mint's program guards the withdraw accounts — because swapping them surfaces as `ConstraintMintTokenProgram` (2022) or `InvalidProgramId` (3008) on the account that pairs with the wrong one. A pool whose collateral is T22 and whose debt is plain SPL therefore needs T22 only on the withdraw side. For optional accounts that are absent, an empty slot is not accepted: `Option<AccountLoader<…>>` still demands an account owned by the expected program (`AccountOwnedByWrongProgram` 3007 on the system program), while a `Program`/address-constrained slot rejects anything but its exact key — so pass a real, correctly-owned account (a sibling farm account works) rather than a placeholder.
-
-A deposit instruction's destination collateral is the RESERVE's cToken supply vault (`#[account(address = reserve.load()?.collateral.supply_vault)]`), never the depositor's ATA — passing a derived ATA fails with `ConstraintAddress` (2012).
-
-Before authoring a PoC, list `src/bin/` for an older `*poc*` binary aimed at the same instruction: an unwritten-but-unrun PoC from an earlier pass is free reconnaissance — building it costs a compile, and its first failures (an account-count rejection, a missing farm ix) are the deployed build teaching you the contract. Port its constants into a new bin rather than starting from a blank harness, and keep the fixture prefix per target (`ldN_*`) so two victims can coexist without clobbering each other's files.
-
 ## Real dependency binary, not a mock
 
 When a finding's payability depends on a third-party program's guard (Circle GatewayMinter, a bridge verifier, an attestation program), a mock proves only what the harness does. Dump the deployed binary and its real state, patch only the trusted config, and run them in LiteSVM. A real-binary run that shows the dependency blocks the exploit turns the finding into a verified negative; a run where only the wrapper's own guards fire is a third-party-dependency note, not a payable bug unless an unprivileged route reaches the assets. Recipe: `references/litesvm-real-dependency.md`.
@@ -245,6 +124,7 @@ When a finding's payability depends on a third-party program's guard (Circle Gat
 
 - Count real usage before investing in a helper or proxy program. `getSignaturesForAddress(programId)` plus one scan of the core program's recent inner instructions is two calls. Zero-byte instructions that failed with `InvalidInstructionData` are bot probes, not usage; a program with a handful of signatures has no funds at risk however clean its bytecode. Park it as a verified negative with the counts.
 - A share-math edge case is not a finding until the live pool can reach it. For a virtual-offset formula that misbehaves only when `A/S < 1`, read the pool's live reserves and monotonicity: if the design enforces `A/S >= 1` and the deployed pool is above 1, the branch is latent. Record the boundary arithmetic and the live ratio in the negative ledger instead of drafting. WHY: a mathematically correct over-mint at a ratio the pool cannot reach is a portfolio sample, not a payable bug.
+- Before building a rent-refund or receipt-close PoC, read the close handler's first account check. A close path that opens with an `admin` signer constraint is not user-reachable, and rent is too small to carry a bounty on its own. Treat a close path as a finding only when it moves a meaningful token balance or bypasses a lock, not merely because it returns lamports.
 - For a withdraw-queue program, re-derive every pending-withdraw PDA and assert the sum of pending claims equals the escrow balance at several snapshots, including across a live unstake and a live withdraw. A clean equality turns "the accounting looks safe" into a reproducible negative; a mismatch localizes the defect to the queue. Pair it with a canonical PDA and vault bump check.
 
 ## Honesty rule
@@ -259,11 +139,23 @@ When a Solana target has no public source and a hardcoded authority blocks initi
 
 Anchor account order can be recovered without source by error-oracle probing: fill every instruction slot with a dummy account, send, read `AnchorError caused by account: <field>`, fix that field, and repeat. Do not permute blindly; each rejection names the field and the constraint. A persistent `AccountOwnedByWrongProgram` after the correct token account is supplied usually means the field uses the classic SPL Token type while the live account is Token-2022, or the field is a program-owned wrapper rather than the token account itself. Check the account's program owner and data length before redesigning the order.
 
+Before probing types, mark every non-PDA slot `is_signer: true` in the instruction you send: `AccountNotSigner 3010` names the field wherever it sits, so a slot-0 `payer` is not misread as a type mismatch when you only marked the obvious wallet. Once the order is known, restore the real signer flags. This separates signer gating from discriminator and position errors in one pass.
+
+A field named `user_user_index`, `user_index`, or `user_id_index` can be an early struct slot, ahead of `payer` and the wallet. Do not assume `payer`/`user` are slots 0 and 1; the first account checked in a `*_many` withdraw is often the user-index PDA. When a `*_index` name appears in the error and the account of that type is already correct, move it one slot at a time instead of changing its type.
+
+Full loop, signer-mask technique, error-to-cause table and PDA-first notes: references/anchor-account-order-oracle.md
+
+On `ConstraintSeeds`, Anchor prints two keys: `Left:` is the key you passed and `Right:` is the expected PDA. Parse `Right:`, retry with that address, and do not pre-create the account; the handler's own init CPI must create it, or the retry fails `system_program Allocate: already in use`. Parsing `Left:` feeds your own key back and reproduces the same error. This recovers a receipt/PDA seed the source never exposes.
+
+Match the handler to the receipt discriminator, not the instruction name: a `*_many` cancel path can consume a vector of single receipts while the funded account is the many-receipt, so the receipt slot answers `AccountDiscriminatorMismatch` and the funded path is the matching `*_many` withdraw instead. Probe the live receipt once before building the exploit.
+
 RPC and binary traps: `getSignaturesForAddress` returns a bare array under `result`, while `getAccountInfo` returns `{context, value}`. JSON-RPC batch responses are unordered, so map them by `id`; zipping by position silently pairs a transaction with the wrong signature and makes every recovered sample look inconsistent. Solana BPF strings are chunked at 4 bytes, so instruction names and account field names need reassembly, but base58 pubkey constants (including hardcoded admins) are stored whole in `.rodata` and can be found with a plain string search. Raw 32-byte pubkeys from account data must be base58-encoded before `Address::from_str`; hex text is not a Solana address.
+
+PDA sweep direction is load-bearing: Solana `find_program_address` iterates bump 255 down to 0 and returns the first off-curve candidate. A script that iterates 0 up to 255 returns a different, plausible-looking address, so every derived account reads as missing and a funded population reads as zero. When a survey reports zero balances across hundreds of accounts, re-check bump order before concluding the protocol holds no funds. Anchor account discriminators may also be hidden between string literals in `.rodata` rather than aligned in a table; scan the bytes around the account-error strings, then confirm the type with one `getProgramAccounts` memcmp query before parsing offsets.
 
 ## Binary-level RE limits (verified Nov 2026)
 
-Deployed Solana program ELFs are eBPF (ELF machine 247) and STRIPPED (.text + .shstrtab only, no symtab/debug, no .dep-v0 cargo-auditable section). rea-agents' Ghidra provider rejects eBPF ("unsupported ELF architecture"); GNU objdump/readelf show zero symbols. Do NOT promise function-level binary confirmation of a Solana bug — the behavioral program-test PoC against the exact fetched bytes (+ sha256 provenance via rea inspect_rust_binary, which works on eBPF for hash/format evidence) is the authoritative proof. MCP stdio servers configured but not loaded in-session can be driven directly: spawn `node <server>.mjs mcp` with the config's env, speak JSON-RPC (initialize → notifications/initialized → tools/call), checkpoint responses to disk; each spawn is a fresh session (Evidence does not persist across spawns — export the bundle in the SAME process that produced the records).
+Deployed Solana program ELFs are SBF/eBPF, seen as ELF machine 247 or 263, and are STRIPPED (.text + .shstrtab only, no symtab/debug, no .dep-v0 cargo-auditable section). REA/Ghidra rejects both at file-format level (`unsupported ELF architecture: e_machine 263`); that is a provider limit, not an analysis dead end. Solana's platform-tools bundle ships LLVM 22 with SBF support: locate `llvm-objdump` under `/root/.cache/solana/*/platform-tools/llvm/bin/` and run `llvm-objdump -d --no-show-raw-insn prog.so > prog.dis`. `.rodata` has VA == file offset, so a string found at file offset X is at VA X; `grep 'lddw r4, 0x<VA>' prog.dis` locates its xrefs and the error/account-name constants around them. You get code, string xrefs and constants, not named functions; still use the behavioral program-test PoC against the exact fetched bytes for the authoritative proof (+ sha256 provenance via rea inspect_rust_binary, which works on SBF for hash/format evidence). MCP stdio servers configured but not loaded in-session can be driven directly: spawn `node <server>.mjs mcp` with the config's env, speak JSON-RPC (initialize → notifications/initialized → tools/call), checkpoint responses to disk; each spawn is a fresh session (Evidence does not persist across spawns — export the bundle in the SAME process that produced the records).
 
 Provenance that DOES work on SBPF — the portable static readers, `security_txt` extraction, the entry-address coherence check and the padded-dump tell — is in references/elf-provenance.md. Two rules stay live regardless: quote a hash only as a fixture hash unless byte-identity with the account was proven, and re-dump the programdata before submitting, because an upgrade between PoC and submission silently invalidates the reproduction.
 
@@ -320,7 +212,7 @@ A pool whose current liquidity is zero can be pushed through a price gap for fre
 
 Deployed `StaKE6...` is a small Pinocchio program. Load the dumped `.so` in LiteSVM 0.10, clone the state PDA `["state"]`, the ORCA ATA vault, both mints, and use the generated JS client for instruction layout: stake discriminator 0, unstake 1, withdraw 2, initialize 3, set 4. Account order is in `xorca/js-client/src/generated/instructions/*.ts`. xORCA uses Pinocchio system/token CPIs, so the default LiteSVM token program is enough; the pending-withdraw PDA is `["pending_withdraw", unstaker, [index]]` and is created by the program via `create_program_account_secure`, not pre-created.
 
-Use a memo instruction with a unique nonce in every transaction, including failed transactions, or LiteSVM returns `AlreadyProcessed` on the retry (the failed tx is deduped too). Set the Clock after the fixture's pending timestamp; withdraw before cooldown must fail with `Custom(6011)`. Invariants checked: user xORCA minted equals supply delta, vault increases by stake, escrow changes only on unstake/withdraw, `vault >= escrow`, and withdraw returns the recorded amount. Basic stake/unstake/withdraw passes as of 2026-11-30; multi-user and donation variants remain open.
+Use a memo instruction with a unique nonce in every transaction, including failed transactions, or LiteSVM returns `AlreadyProcessed` on the retry (the failed tx is deduped too). Set the Clock after the fixture's pending timestamp; withdraw before cooldown must fail with `Custom(6011)`. Invariants checked: user xORCA minted equals supply delta, vault increases by stake, escrow changes only on unstake/withdraw, `vault >= escrow`, and withdraw returns the recorded amount. Multi-user, donation, pending-index and first-depositor variants are covered and NEGATIVE (5 tests, 629 DV records; escrow == sum pending; same-index unstake reverts 6004 before any write; `vault < escrow` is unreachable because the virtual-offset ratio is invariant under unstake; first-depositor donation loses ~99%). Build trap: the repo's `solana-program-test` suite runs in WSL Ubuntu-24.04 with cargo 1.100 and `CARGO_TARGET_DIR` on ext4; `ethnum` 1.5.2 pinned by the lockfile fails on rustc 1.100 (`mem::transmute(())` E0512), so patch `tfie() -> loop {}` in the WSL registry copy or bump ethnum. The repo's `target/deploy` may lack the `.so`; copy the deployed dump in.
 
 ## Orca Rust SDK LiteSVM harness (verified Nov 2026)
 
@@ -341,7 +233,7 @@ anchor build   # writes target/idl/whirlpool.json and target/types/whirlpool.ts
 (cd legacy-sdk/whirlpool && node ../../.yarn/releases/yarn-4.13.0.cjs vitest run tests/integration/v2-ix/two-hop-swap/two_hop_swap_v2.test.ts tests/integration/token-extensions/transfer-hook.test.ts)
 ```
 
-That combination passed 246 tests in 43s on 29 Nov 2026. Without `anchor build` vitest dies on `./artifacts/whirlpool.json`; without the common-sdk build it dies on resolving `@orca-so/common-sdk`. LiteSVM's RPC does not implement `getTokenAccountBalance`; read the amount at data offset 64..72.
+That combination passed 246 tests in 43s on 29 Nov 2026. Run the `anchor build` on an ext4 tree (`/root/...` or a Docker/Simular sandbox); on `/mnt/e` the 9p mount did not finish the build in two 560 s slices, and the missing `whirlpool.json` blocks every vitest suite. Without `anchor build` vitest dies on `./artifacts/whirlpool.json`; without the common-sdk build it dies on resolving `@orca-so/common-sdk`. LiteSVM's RPC does not implement `getTokenAccountBalance`; read the amount at data offset 64..72.
 
 ## Raydium CPMM local harness (verified Nov 2026)
 
@@ -355,4 +247,21 @@ PATH=~/.local/share/solana/install/releases/3.1.10/solana-release/bin:/usr/local
 ~/.avm/bin/anchor-1.0.2 build --ignore-keys -- --features localnet
 ```
 
-`--ignore-keys` is required because the committed keypair does not match `declare_id`. With surfpool, only the **first test per process** runs to completion: its setup and swap transactions all confirm, but the next test's transactions die with `TransactionExpiredBlockheightExceededError` because blockhash does not advance between tests. `skip_blockhash_check = true` and `slot_time = 100` under `[test.validator]` do not fix it. Run one test per `anchor test` invocation: point `[scripts] test` at one file and append `--grep "<test name>"`, then restore the glob. That is a harness limit, not a program signal. Full CPMM fee, creator-fee and coverage notes: references/raydium-cpmm-notes.md.
+`--ignore-keys` is required because the committed keypair does not match `declare_id`. With surfpool, only the **first test per process** runs to completion: its setup and swap transactions all confirm, but the next test's transactions die with `TransactionExpiredBlockheightExceededError` because blockhash does not advance between tests. `skip_blockhash_check = true` and `slot_time = 100` under `[test.validator]` do not fix it. Run one test per `anchor test` invocation: point `[scripts] test` at one file and append `--grep "<test name>"`, then restore the glob. That is a harness limit, not a program signal. If the suite reads the on-chain clock (`waitForSolanaTimestamp`, vesting), surfpool never advances blocktime between polls and the test hangs; rerun with `anchor test --validator legacy` (solana-test-validator) and the whole suite can run in one process. Full CPMM fee, creator-fee and coverage notes: references/raydium-cpmm-notes.md.
+
+## Anchor 1.0.2 project suite (repo tests as the ground-truth harness)
+
+When the target ships its own Anchor test suite, get that suite green before writing a PoC; it is the cheapest oracle for the program's real constraints.
+
+- The configured `[scripts] test` is what `anchor test` runs. `--run <file>` did not replace it in a 1.0.2 workspace: point the test script at the one file, run, then restore it.
+- Fund test users with a SOL transfer from the already-funded provider wallet. Local validators rate-limit `requestAirdrop`, and concurrent `Promise.all` airdrops fail and cascade into every later test.
+- Node 22 parses a `.ts` entry file as ESM and rejects `import X = require('./x.json')` (`TypeScript import equals declaration is not supported in strip-only mode`). Use `import X from './x.json'` with `resolveJsonModule` and `esModuleInterop`.
+- Pass optional accounts as `null`; Anchor substitutes the program id. Account names come from the IDL, not the Rust field: `reward` and `rewards` are different accounts, and `has_one`/account fields are camelCased.
+- Build with the repo's exact CLI and feature set. `declare_id!` behind a feature gate means the default build deploys devnet ids; `anchor build -- --features mainnet` matches the live program. Call the avm binary by absolute path (`~/.avm/bin/anchor-<version>`) when PATH holds another version.
+
+## Reference index
+
+| Topic | File |
+|---|---|
+| Deployed bytecode vs public source (check before claiming any path) | [references/source-vs-bytecode.md](references/source-vs-bytecode.md) |
+| Token-2022 transfer-hook reentrancy (runtime-blocked) | [references/token-2022-hook-reentrancy.md](references/token-2022-hook-reentrancy.md) |

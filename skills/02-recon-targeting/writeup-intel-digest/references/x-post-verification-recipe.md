@@ -10,6 +10,15 @@ Catatan operasional dari verifikasi post yang klaimnya tinggi tapi sumbernya tip
 - Link di dalam artikel ada di `entityMap`, bukan di `facets`.
 - Cek `tweet.media.all[].url`, `tweet.media.videos[]`, dan `tweet.card.image`. Kalau payload ada di gambar, teks post hanya hype.
 
+## 1b. Payload file Google Drive atau PDF
+
+- **Link pendek bisa terpotong di tengah file ID.** `tweet.text` dari fxtwitter dapat berhenti di `.../d/1PT-P2P...` dan `facets` null. Jangan menebak ID. Cari post lain yang membagikan file yang sama: original sharer, quote post, atau web search judul atau file name. fxtwitter post lain sering memuat URL lengkap.
+- **Cek akses dengan browser nyata, bukan hanya curl.** Redirect ke `accounts.google.com/...signin` berarti file restricted, bukan file hilang. `drive.google.com/uc?export=download` yang mengembalikan HTML sign-in adalah sinyal yang sama.
+- **Snapshot Wayback dari halaman `/view` bukan PDF-nya.** CDX hanya menyimpan `text/html` viewer; thumbnail page 1 dan teks halaman 1-3 yang muncul di indeks pencarian bukan bukti seluruh dokumen terbaca. Jangan mengklaim sudah membaca PDF dari snapshot.
+- **Kalau file mati, cari terjemahan atau mirror lengkap sebelum menyatakan konten tidak tersedia.** Terjemahan penuh (misalnya Juejin) yang mengkredit penulis asli dan mencocokkan struktur judul dapat dipakai sebagai sumber isi; label provenannya jelas: PDF asli restricted, isi dari terjemahan.
+- **Bedakan repost dari post asli.** Bandingkan `tweet.created_at` dengan tanggal file atau payload; akun aggregator kecil yang memposting ulang link lama bukan penulis. Sitasi penulis asli dan sebut post yang dibagikan sebagai distribusi.
+- **Jangan rekonstruksi isi dari judul atau snippet.** Jika tidak ada file, terjemahan, atau mirror lengkap, katakan isi tidak terbaca dan berhenti di verdict link.
+
 ## 2. Baca gambar tanpa bergantung pada vision
 
 - Unduh `?name=orig` ke path native absolut. Cek EXIF dengan PIL; kalau kosong, jangan mengklaim provenance dari metadata.

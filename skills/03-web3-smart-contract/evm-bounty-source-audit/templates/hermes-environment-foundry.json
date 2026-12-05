@@ -1,0 +1,14 @@
+{
+  "_note": "Template for `hermes verify <foundry-subproject>`. Copy to <subproject>/.hermes/environment.json and replace the forge path, then run: hermes verify --json --skip-start . The detector reads a monorepo root package.json first and would run npm; this manifest pins the Foundry build instead. Use the absolute forge.exe because the PATH `forge` on this host is a POSIX shim that a Windows command runner cannot execute. Each build/test entry is one command, not a shell line: no `cd`, `&&`, or `bash -c` wrapper, and run `hermes verify` from the subproject.",
+  "version": 1,
+  "recipe": {
+    "name": "Foundry contracts",
+    "kind": "foundry",
+    "bootstrap": [],
+    "build": ["\"C:/Users/<user>/.foundry/bin/forge.exe\" build"],
+    "test": ["\"C:/Users/<user>/.foundry/bin/forge.exe\" test"],
+    "evidence": [
+      "test/regression/"
+    ]
+  }
+}

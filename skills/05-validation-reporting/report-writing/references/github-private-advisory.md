@@ -8,6 +8,8 @@ URL shape: `https://github.com/<org>/<repo>/security/advisories/new`.
 
 The operator submits; the agent supplies paste-ready blocks. Build one file per advisory with each field as its own literal block, in form order, so nothing has to be edited at submit time.
 
+When the operator explicitly asks for the text in chat, also emit one plain-text block with `===== FIELD =====` separators and a line-range index for each field. The operator copies the exact range into the corresponding form field; the file remains the canonical copy and attachment fallback.
+
 | Field | What to put |
 |---|---|
 | Title | `<bug class> in <component> via <entry point>` (e.g. "Unauthenticated heap out-of-bounds read in StaticLayer via /map_updates") |
@@ -19,6 +21,8 @@ The operator submits; the agent supplies paste-ready blocks. Build one file per 
 | CWE | Two entries is enough: the memory or logic class, plus improper input validation when relevant |
 | Description | Fenced markdown block with Summary / Affected / Root cause / PoC / Impact / Fix / Environment |
 | Attachment | One archive with a README.txt inside |
+
+The live GitHub form splits the content into `Title`, `Summary`, `Details`, `Proof of concept`, `Impact`, affected-product rows (`Ecosystem`, `Package name`, `Affected versions`, `Patched versions`), `Severity` plus CVSS vector, `CWE`, and the AI-assistance checkbox. Prepare one literal block per field and keep the root-cause detail in `Details`, not in `Summary`.
 
 ## Impact discipline
 

@@ -31,8 +31,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def fetch(url, timeout, ua):
-    req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "*/*"})
+def fetch(url, timeout, ua, extra_headers=None):
+    headers = {"User-Agent": ua, "Accept": "*/*"}
+    if extra_headers:
+        headers.update(extra_headers)
+    req = urllib.request.Request(url, headers=headers)
     opener = urllib.request.build_opener(_NoRedirect)
     try:
         with opener.open(req, timeout=timeout) as r:
@@ -53,7 +56,8 @@ def fetch(url, timeout, ua):
     }
 
 
-def run(base, plan, out, scope, delay=0.3, timeout=10.0, ua="scope-diff/1.0"):
+def run(base, plan, out, scope, delay=0.3, timeout=10.0, ua="scope-diff/1.0",
+        extra_headers=None, allow_hosts=None):
     if scope != SCOPE:
         raise ValueError("scope not confirmed: pass --scope-confirm IN_SCOPE")
     p = urllib.parse.urlsplit(base)
@@ -61,6 +65,8 @@ def run(base, plan, out, scope, delay=0.3, timeout=10.0, ua="scope-diff/1.0"):
         raise ValueError("base must be an absolute http(s) origin")
     if not plan or "path" not in plan[0]:
         raise ValueError("plan must be a non-empty JSON list of {name, path}")
+    if allow_hosts and p.hostname not in allow_hosts:
+        raise ValueError(f"host {p.hostname!r} is not in --allow-host")
     os.makedirs(out, exist_ok=True)
     rows = []
     for item in plan:
@@ -69,7 +75,7 @@ def run(base, plan, out, scope, delay=0.3, timeout=10.0, ua="scope-diff/1.0"):
             path = "/" + path
         url = urllib.parse.urlunsplit((p.scheme, p.netloc, path, "", ""))
         rows.append({"name": item["name"], "path": path,
-                     **fetch(url, timeout, ua)})
+                     **fetch(url, timeout, ua, extra_headers)})
         if delay:
             time.sleep(delay)
     base_row = rows[0]
@@ -162,6 +168,12 @@ def main(argv=None):
     ap.add_argument("--out", default="")
     ap.add_argument("--scope-confirm", default="", choices=["", SCOPE])
     ap.add_argument("--delay", type=float, default=0.3)
+    ap.add_argument("--header", action="append", default=[],
+                    help="extra header NAME:VALUE, repeatable")
+    ap.add_argument("--header-env", action="append", default=[],
+                    help="extra header NAME:ENV_VAR, repeatable; value read from env")
+    ap.add_argument("--allow-host", action="append", default=[],
+                    help="refuse any base host not in this list, repeatable")
     ap.add_argument("--timeout", type=float, default=10.0)
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args(argv)
@@ -172,8 +184,23 @@ def main(argv=None):
         ap.error("--base-url, --plan and --out are required unless --self-test")
     with open(a.plan, encoding="utf-8") as f:
         plan = json.load(f)
+    extra_headers = {}
+    for item in a.header:
+        name, _, value = item.partition(":")
+        if not name or not value:
+            ap.error(f"--header must be NAME:VALUE: {item!r}")
+        extra_headers[name] = value
+    for item in a.header_env:
+        name, _, env_name = item.partition(":")
+        if not name or not env_name:
+            ap.error(f"--header-env must be NAME:ENV_VAR: {item!r}")
+        value = os.environ.get(env_name)
+        if value is None or value == "":
+            ap.error(f"environment variable {env_name} is not set")
+        extra_headers[name] = value
     try:
-        r = run(a.base_url, plan, a.out, a.scope_confirm, a.delay, a.timeout)
+        r = run(a.base_url, plan, a.out, a.scope_confirm, a.delay, a.timeout,
+                extra_headers=extra_headers, allow_hosts=a.allow_host or None)
     except ValueError as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 2

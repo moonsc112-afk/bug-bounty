@@ -40,6 +40,7 @@ BaseScan source extraction (no key, verified working): GET `https://basescan.org
 - Vyper-source repos need `vyper` on PATH before `forge build`, or Foundry stops with `Error: Found Vyper sources, but no compiler versions are available for it`. Install once with `uv tool install vyper`, export `PATH="$HOME/.local/bin:$HOME/.foundry/bin:$PATH"`, and confirm with `vyper --version`.
 - For a pulled Foundry repo whose Solidity imports resolve through `node_modules`, run `npm install --ignore-scripts --no-audit --no-fund` before building. This satisfies the import graph without executing lifecycle scripts from an untrusted bounty repo; then run `forge build` as normal.
 - On Windows/git-bash, `forge install` can fail with `Access is denied` (submodule/symlink path). Clone forge-std directly instead: `mkdir -p lib && git clone --depth 1 --branch <tag> https://github.com/foundry-rs/forge-std.git lib/forge-std`. Verify with `forge remappings` before blaming contract code. Why: the failure is the installer's filesystem path, not the dependency or the repo.
+- `forge soldeer install` can die at its first git clone with `Access is denied. (os error 5)` when the host blocks the installer's git path. Do not retry the installer. Read `soldeer.lock` for each package's version and revision, then materialize the dependency directly under `dependencies/`: a GitHub archive tarball at the locked revision, `npm pack` for an npm dependency, or the `soldeer-revisions` zip URL named in the lock. Keep the folder names the remappings expect and run `forge build`; a missing-integrity warning for the bypassed install does not fail the build. WHY: the locked content is public and the failure is the installer's path, not the dependency.
 - Foundry refuses sources outside the project root and its own `lib/`, so install npm Solidity deps into a scratch dir then mirror them INTO the clone (`lib/node_modules`), not a sibling workspace. git-bash `cp -r` of a large `node_modules` can stall mid-copy; use `cmd.exe /c robocopy "<src>\node_modules" "<dst>\lib\node_modules" /MIR /NFL /NDL /NJH /NJS /NP /R:1 /W:1` and check the entry count afterwards. Point `remappings.txt` at `lib/node_modules/...`.
 - Do not pin `solc` / `solc_version` when the clone mixes pragmas: pinning makes Foundry report "No compiler version exists" for older vendor files (`=0.6.12`) even though auto-detect handles several solc versions. Add `skip = ["contracts/**/vendor/*.vy"]` for Vyper vendor files instead of compiling them.
 - When a verified source was compiled with an older solc but the cloned OpenZeppelin or upgradeable repository HEAD requires a newer pragma, pin both OZ repositories to the release tag matching the source era (for example v5.0.2) and keep `auto_detect_solc` on. Do not bump the source pragma to satisfy the library; that destroys bytecode provenance. Why: a head clone can require `^0.8.31` while another in-scope file pins `=0.8.33`, and the verified implementation's compiler era is part of the target.
@@ -59,3 +60,32 @@ BaseScan source extraction (no key, verified working): GET `https://basescan.org
 ## Kill config-dependent hypotheses from recorded deployment args first
 
 Before hunting a bug whose reachability depends on a constructor or setter parameter, parse the repo's recorded deployment JSON for that chain and read the exact args. A zero interval, a disabled cap, or an unset role falsifies the hypothesis without RPC. Compare the repo's unit-test parameters with the deployed args and state the divergence, because tests often exercise the capped branch while the live deployment runs uncapped. Why: a plausible stale-snapshot or growth-cap lead dies on one recorded argument, and raising it after a fork wastes the authorization window.
+
+## Fast-iterating deployments: find the live instance before trusting docs
+
+A protocol that ships a new market per fix (no factory, `forge create` from one governance key) can be several versions ahead of the announcement, the SECURITY.md table and the repo clone. Resolve the live instance from the chain, not the docs.
+
+1. Read the deployer/governance wallet from any known deployment (the owner getter on the documented market, or the deploy script's `$GOV`).
+2. `cast nonce <deployer>`, then loop the recent nonce range: `cast compute-address <deployer> --nonce n` and keep every address whose `cast code` is non-empty.
+3. Rank the candidates by the protocol's own state getters (`open()`, `supplyCap()`, `cash()`, `totalDebt()`, `totalCollateral()`). The newest open market with funds or positions is the audit target; documented markets can be closed and empty.
+4. Call the same getters on every address in the docs table before believing it. One session's live market was v10, deployed 40 minutes before the audit, while the announcement said v5 and a fresh repo clone carried v9.
+5. Pull the live verified source and diff it against repo HEAD in both directions before reading either; the fix loop can leave the repo one version behind the chain.
+
+## Verified source from a Next.js explorer behind a bot checkpoint
+
+Some Blockscout front ends are Next.js behind a Vercel security checkpoint: plain curl returns an HTML challenge, `/api/v2/smart-contracts/<addr>` 404s, and Sourcify has no record. The real API host is in the page: the "Open in Remix IDE" link carries `blockscout=api.<host>`.
+
+1. Open `https://<explorer>/address/<addr>?tab=contract` in a real browser and wait for the checkpoint to pass; read `document.body.innerText` and confirm "Fully verified" plus the compiler version.
+2. The source is in the Next.js RSC payload. Find the `<script>` whose text contains `pragma solidity`, split its text on real newlines, keep the rows containing `// SPDX-License-Identifier`, slice from the SPDX marker, and decode `\n`, `\"`, `\u003c`, `\u003e`, `\u0026`. The blob holds every file in the bundle; split on the RSC row markers (`fc:`, `fd:`, `fe:`).
+3. Normalize CRLF and diff the extracted tree against the repo. A diff full of `=\u003e` or `\u003c` is an extraction artifact, not source drift; re-decode before judging.
+4. Save the decoded tree beside the artifact and record which files came from the bundle. A 404 on the API is not "unverified" while the page renders the source.
+
+## Program pages that moved or 404 (platform migrations)
+
+When the official bug-bounty page 404s after a platform migration, recover scope from the archived page and the new public listing before trusting an aggregator:
+
+1. Fetch the raw Wayback snapshot: `curl -sL "https://web.archive.org/web/2026id_/https://audits.sherlock.xyz/bug-bounties/<old-id>" | gzip -dc > page.html`. The `id_` suffix returns the original document and is often gzip-compressed; `gzip -dc` handles it.
+2. Unescape the RSC payload (`\\"` to `"`), locate the `"scope":{"contracts":` JSON, and read each entry's `address`, `displayName`, `repoName`, `commitHash` and `selected` flag. This recovers the address table and names when the live app requires login.
+3. The new Sherlock listing `https://app.sherlock.xyz/bug-bounties` is public even when program pages sit behind Clerk login. The HTML embeds each card as JSON with `number`, `title`, `max_payout_cents`, `display_currency`, `live_since`, `last_updated`, `ready` and `severities[{severity, deposit_amount_cents}]`. Parse that for gates and for a watchdog; the program detail page itself needs the operator's session.
+4. Record the new listing `number` as the current ID and the old URL as a historical alias in the target note. Do not describe the old page as deleted while the listing still carries the program.
+

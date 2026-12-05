@@ -10,10 +10,12 @@ These scripts live in `E:/audit/android-apk` on this host and turn the first pas
 
 ## APK acquisition and identity
 
-- Prefer the Play Store build extracted on a device, a program-provided APK, or a trusted mirror. APKMirror blocks automated fetches with Cloudflare; a manual browser download is the reliable path there. APKTurbo and APK Mods often only redirect to Google Play. The reliable no-browser path is Play Store on a device, APK Extractor, then `adb pull /sdcard/ExtractedApks/<file>.apk`.
+- Prefer the Play Store build extracted on a device, a program-provided APK, or a trusted mirror. APKMirror's file delivery is gated by a JS countdown; a manual browser download is the reliable path there. APKTurbo and APK Mods often only redirect to Google Play.
+- APKPure is scriptable even when local `curl` gets 403: fetch the download page with Scrapling `browser_fetch` (`solve_cloudflare`) and read `data-dt-apkid` from the HTML; navigate the session to the same page and click `a.download-start-btn`; the network log shows `d.apkpure.com/b/XAPK/<apkid>` returning a 302 whose `location` is `https://data.winudf.com/XAPK/<base64-package-id>?...&token=...`. That CDN URL downloads locally without Cloudflare. Check it with `curl -L -I` for `content-type: application/octet-stream` and `content-length` before the real download, and verify the signer afterward. A search result or app page returning 200 does not prove availability: the download page can be 410 and omit `data-dt-apkid` (common for major fintech apps). In that case use a manual APKMirror download or a Play Store pull; do not spend time on a target whose build you cannot obtain.
+- The reliable no-browser fallback remains Play Store on a device, APK Extractor, then `adb pull /sdcard/ExtractedApks/<file>.apk`.
 - Verify identity before analysis: `aapt2 dump badging app.apk | head -6` for package and version, `sha256sum` for the file hash, and `apksigner verify --print-certs app.apk` for the signer. Compare the signer SHA-256 across versions; a mirror with a different certificate is not the target app.
 - Verify the current in-scope `versionName` before dynamic work. A flow found on an older build is a lead, not a finding; if the latest build is unavailable, keep it UNRESOLVED.
-- A split bundle (`.xapk`, `.apks`, `.apkm`) is a ZIP. The base APK is enough for manifest and static review; use `adb install-multiple -r base.apk config.*.apk` for dynamic testing.
+- A split bundle (`.xapk`, `.apks`, `.apkm`) is a ZIP. `adb install` on the base APK alone fails with `INSTALL_FAILED_MISSING_SPLIT`; use `adb install-multiple -r base.apk config.<abi>.apk config.<density>.apk config.<lang>.apk` with the splits the device needs. The base APK is enough for manifest and static review.
 - A hardcoded Google API key is not automatically a finding. Check whether it is package/signature restricted and whether the program excludes hardcoded keys before spending time on it.
 
 ## Static scanner
@@ -61,6 +63,33 @@ The scanner also runs a line-window dataflow heuristic: a variable assigned from
 - An exported receiver listening for a protected system broadcast is not a third-party attack surface. `MY_PACKAGE_REPLACED` and `DOWNLOAD_COMPLETE` are examples; confirm the action's protection level before treating the receiver as reachable.
 - Exported SDK providers are often stubs. `FacebookContentProvider.openFile` always throws `FileNotFoundException`; read the implementation and `query` before reporting an exported-provider data leak.
 
+## Large hardened APKs (100 MB+, 10+ DEX)
+
+`apkanalyzer dex packages` is not usable here: it timed out at 600s on a 219 MB, 22-DEX app. A whole-APK jadx run is also too heavy. Locate only the class you need, or use the per-DEX whole-source fallback below:
+
+1. Extract the DEX set: `unzip -o -q app.apk 'classes*.dex' -d dex`.
+2. Find DEX files that mention the descriptor: `grep -l -a 'Lcom/example/Target;' dex/classes*.dex`. References appear in many DEX files, so this is only a candidate list.
+3. Find the defining DEX: loop `dexdump -f "$f" | grep -q "Class descriptor  : 'Lcom/example/Target;'"` over the candidates and stop at the first match. Running `dexdump -f` over all 22 DEX files can itself approach the timeout.
+4. Decompile just that class: `jadx --single-class com.example.Target -d out "$dex"`. Jadx still parses the whole DEX, but it writes one file and finishes much faster than a full dump. `--single-class` can be passed only once per invocation; run jadx once per class instead of chaining flags.
+5. Follow one class at a time. For an interface, decompile the factory or provider that constructs it, then the concrete implementation. This is how a `DeepLinkSanitisationGate` interface led to its `hin` implementation and mode enum without decoding 22 DEX trees.
+6. Resolve manifest `@ref/0x...` values in parallel: `aapt2 dump resources app.apk > resources.txt`, then `grep -A2 "resource 0x7f...." resources.txt`. Deep-link hosts and path patterns are usually one line below the ID.
+
+### Whole-source fallback (per-DEX)
+
+When the task needs the full source, do not run jadx on the APK. It OOMs even at `-Xmx6g` on a 22-DEX, 219 MB app (heap exhaustion around 43%). Decompile each DEX separately with a smaller heap:
+
+```bash
+unzip -o -q app.apk 'classes*.dex' -d dex
+for f in dex/classes*.dex; do
+  name=$(basename "$f" .dex)
+  JAVA_OPTS="-Xmx3g" jadx -d "src/$name" --no-res --threads-count 2 "$f"
+done
+```
+
+This completed 22/22 DEX, about 174k Java files, 1.1 GB, and 368 per-file errors in roughly five minutes on a 4 vCPU / 8 GB sandbox. If local RAM is tight, run the same loop in a cloud sandbox with 30 GB disk: create a 4 vCPU / 8 GB shell, check `df -h /` before upload (a reused sandbox can be 100% full), `sbx --cloud cp` the APK, allow `deb.debian.org` and `github.com` in the sandbox network policy, install `openjdk-21-jre-headless`, and unpack a jadx release under `/opt/jadx`. `sbx --cloud exec` passes argv directly, so wrap loops in `sh -c '...'`; `--user` is not supported on cloud sandboxes, so use `sudo -n` inside. Do not try the whole APK with four threads just because the sandbox has 8 GB; the per-DEX loop is what avoids the OOM.
+
+DexGuard and R8 keep manifest entry-point class names readable even when helpers are obfuscated. Start from the manifest class name, not from a guessed helper name.
+
 ## Dynamic component runner
 
 Dry-run first. It prints every command without touching the device.
@@ -91,6 +120,43 @@ It generates:
 - Some activities need login or extras and will return an error even though the surface is valid. Treat an error as a routing data point, not a refutation by itself.
 - Background service starts can be blocked on Android 8+. A failure there is expected and does not close the surface.
 - The runner exposes surfaces, not findings. The PoC still needs a victim impact and, for root-restricted programs, a non-root reproduction.
+
+## Third-party caller app for Parcelable extras
+
+`am broadcast --es` only sends String extras. To test whether an exported receiver accepts a `Parcelable` from another app, build a minimal helper APK that redefines the target Parcelable with the same fully qualified class name and an identical `writeToParcel` field order, then sends an explicit broadcast carrying that object.
+
+Minimal Windows build without Gradle:
+
+```bash
+javac -source 8 -target 8 -cp E:/Android/Sdk/platforms/android-35/android.jar \
+  -d build/classes $(find src -name '*.java')
+E:/Android/Sdk/build-tools/35.0.0/d8.bat \
+  --lib E:/Android/Sdk/platforms/android-35/android.jar --min-api 24 \
+  --output build/dex $(find build/classes -name '*.class')
+E:/Android/Sdk/build-tools/35.0.0/aapt2.exe link -o build/unsigned.apk \
+  -I E:/Android/Sdk/platforms/android-35/android.jar \
+  --manifest AndroidManifest.xml --min-sdk-version 24 --target-sdk-version 35
+python -c "import zipfile; z=zipfile.ZipFile('build/unsigned.apk','a'); z.write('build/dex/classes.dex','classes.dex'); z.close()"
+keytool -genkeypair -keystore helper.keystore -storepass android -keypass android \
+  -alias helper -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Helper"
+E:/Android/Sdk/build-tools/35.0.0/apksigner.bat sign --ks helper.keystore \
+  --ks-pass pass:android --key-pass pass:android --out build/helper.apk build/unsigned.apk
+adb install -r build/helper.apk
+adb shell am start -n com.evil.helper/.MainActivity
+adb logcat -d | grep -E 'START u0|BAL_ALLOW|ComponentName'
+```
+
+Pitfalls:
+
+- `zip` is not installed in git-bash. Add `classes.dex` with Python `zipfile`, not the `zip` command.
+- A classloader does not block this: the target loads its own class, but the Parcel carries the attacker's field values when the FQCN and field order match.
+- `dumpsys activity broadcasts` may print `extras: Bundle[{STRIPPED=1}]`; that is redaction, not non-delivery. Judge by the receiver's downstream effect.
+- Use an app-scheme URI such as `grab://open?...` for the payload. An `https://` payload can resolve to no activity when the intent sets the target package.
+- The clone's `CREATOR.createFromParcel` can return null; the sender only calls `writeToParcel`, so a functional unparcel path is not required for the broadcast to carry the forged fields.
+- Test each switch branch separately; `ACTION_OPEN_APP` and `ACTION_VIEW_ALL` can read different getters (`deeplink` versus `viewAllUrl`).
+- A `force-stop`ped target package is `stopped=true`; explicit broadcasts do not launch it. Start the target app first or set `FLAG_INCLUDE_STOPPED_PACKAGES` on the broadcast before concluding the receiver is unreachable. Confirm the state with `dumpsys package <pkg> | grep stopped`.
+- Space forged broadcasts 2-3 seconds apart. A burst of activity starts can ANR System UI on a headless emulator; that is host load, not a target finding.
+- A sensitive route name (`OPEN_SOS`, `TRANSFER`, `WALLET_FREEZE`, `PUSH_APPROVAL`) only proves reachability. If the route lands on login or credential UI, keep the impact at Medium/UNRESOLVED until a post-auth run shows the state change.
 
 ## WebView deep-link probe
 

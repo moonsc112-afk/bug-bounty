@@ -379,4 +379,4 @@ Never submit from an account created before the engagement with real data, and n
 - Do not copy the VRT tree by hand into a report title; link or name the exact row, including the parent category.
 - A P5 that duplicates an existing P5 costs the same triage time as a P2 and earns nothing. Check the program's known-issues list before filing P4/P5.
 - Bugcrowd allows the triager to re-map the VRT downward after the fact. Keep the request paragraph factual so a re-map still reads as coherent.
-- Reward tables differ per program and per currency; read the live brief before promising a number in the report.
+- Reward tables differ per program, per currency, and per target group inside one program; read the live brief's chart for the target you actually tested before promising a number in the report.

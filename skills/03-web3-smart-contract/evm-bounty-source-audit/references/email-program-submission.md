@@ -2,6 +2,19 @@
 
 For programs that receive submissions by email and want sensitive findings encrypted (Merkl: `security@merkl.xyz`, recipient key `github.com/leomerkl.keys`). The encryption + fingerprint-verification recipe is in SKILL.md § Reporting & submission gates; this file covers getting the mail delivered.
 
+## Pre-flight scope email (self-hosted programs with no asset list)
+
+Before deep work on a self-hosted program whose policy page has no in-scope asset table, send a short scope email. It is not a vulnerability report; say so and ask the program to confirm that it does not start the reporting clock.
+
+Ask five things:
+1. Which live assets are in scope: name the exact proxies and implementations you intend to review, plus the off-chain engine, prover or guest, and API if they are part of the surface.
+2. Eligibility for the researcher's jurisdiction, and whether KYC or KYB is required before testing, before payout, or both.
+3. Whether a short initial report (component, impact, reproduction outline) satisfies a 24-hour rule, with the full PoC to follow.
+4. Payout asset and chain after any migration, and the severity rubric beyond the headline ranges.
+5. Which submission channel is authorized, and whether a third-party listing with a submit form is affiliated.
+
+Draft it as plain text the operator sends from their own address, and keep the reply. Do not attach a PoC. If the answer excludes the contracts you named, stop before building a harness. Why: a self-hosted page can predate a chain migration and omit the asset list, and a deep pass on an unconfirmed surface is unbillable.
+
 ## Program-side rules to satisfy (re-verify per program)
 - Unencrypted attachments and links are NOT opened → never attach `report.txt`; the full report travels only as `report.age`.
 - "Findings only in a file are not reviewed" → put a one-line summary of every finding in the body (id, mechanism, assessed severity, live-ness), plus the "no production system was attacked; local unit tests + read-only fork sims" line and the payout address (EVM EOA line).

@@ -10,7 +10,7 @@ Use when a local source tree does not byte-match the deployed implementation, or
 3. Fetch the response with `curl`/`urllib`, not a page-extraction tool: the payload is megabytes of source and an extractor will truncate it into malformed JSON. Save each response verbatim.
 4. Rebuild a source tree by merging the `sources` map of every contract under test: key by source path, dedupe identical content, and stop if the same path has two different hashes. If a shared file such as `BoringVault.sol` has two different hashes, do not merge at all: keep one source tree per verified contract so each harness compiles against the version that was actually deployed. Write files with the original paths so imports resolve.
 5. Recompile with the exact settings in the response `metadata` (`compiler.version`, `optimizer`, `evmVersion`), not the host project's defaults.
-6. Compare compiled `deployedBytecode.object` to `runtimeBytecode.onchainBytecode`. Before comparing, zero every byte range listed in `deployedBytecode.immutableReferences` on BOTH sides, replace any `__$<34 hex>$__` library placeholder with the linked address from `metadata.settings.libraries` (or zero it on both sides when no link is recorded), then strip the CBOR metadata tail. Do not hardcode 43 or 53 bytes: the tail length varies with the compiler version and the `bytecodeHash` setting. Locate the CBOR map marker near the end (`a2 64 69 70 66 73` = `\xa2dipfs`, or the `bzzr0`/`bzzr1` variants), cut from that marker, and record the tail length. Equal prefix means executable code is identical and the fuzz results can be claimed against the deployment. Why: constructor-bound immutables and library placeholders are expected differences in an otherwise identical build, so treating them as source drift either rejects a valid deployment or hides a real one.
+6. Compare compiled `deployedBytecode.object` to `runtimeBytecode.onchainBytecode`. Before comparing, zero every byte range listed in `deployedBytecode.immutableReferences` on BOTH sides, replace any `__$<34 hex>$__` library placeholder with the linked address from `metadata.settings.libraries` (or zero it on both sides when no link is recorded), then strip the CBOR metadata tail. Do not hardcode 43 or 53 bytes: the tail length varies with the compiler version and the `bytecodeHash` setting. Locate the CBOR map marker near the end (`a2 64 69 70 66 73` = `\xa2dipfs`, or the `bzzr0`/`bzzr1` variants), cut from that marker, and record the tail length. Equal prefix means executable code is identical and the fuzz results can be claimed against the deployment. A masked hash match proves logic identity only: decode every masked range in the live code and match it to the expected constructor value (address left-padded to 32 bytes, bytes32 verbatim, uint256 numeric). Zeroing both sides hides a wrong immutable config, so a config claim needs the decoded values, not just the masked hash. Why: constructor-bound immutables and library placeholders are expected differences in an otherwise identical build, so treating them as source drift either rejects a valid deployment or hides a real one.
 7. A first difference at or after the CBOR marker is only the metadata hash. A difference before the marker, or a different code length, means the source really differs, unless it lands inside a masked immutable range or a substituted library slot. Do not explain away a settings mismatch: recompile with the deployed metadata's `compiler.version`, `optimizer`, `evmVersion` and `viaIR` before calling it a source diff.
 8. Sourcify match labels include `exact_match` and `match`; compare or count the literal value, not only `match`. A bare `match` agrees on runtime bytes but not metadata.
 
@@ -47,6 +47,7 @@ Some proxies do not expose one EIP-1967 implementation. An `InfiniteProxy` maps 
 2. `eth_getCode` the returned implementation and compare it with the repo deployment artifact (`deployments/<network>/<Contract>.json` -> `deployedBytecode`). Exact equality is the strongest provenance; a constructor-immutable range is the only expected mismatch.
 3. A same-length code diff confined to a short PUSH-data range is an immutable. A different code length, or a diff outside the immutable range, is source drift and must be resolved before auditing.
 4. A newer artifact at another address is not live because it exists. If no selector on the proxy routes to it, do not treat it as deployed surface.
+5. Not every proxy uses the EIP-1967 slot. A custom proxy can return its implementation from storage it owns (for example `_implementation()` reads `IGlobalStorage(<immutable>).ltImplementation()`), so the standard slot reads zero and looks like a non-proxy. Read the few-hundred-byte proxy source first, call the getter it actually uses, and resolve that implementation's own verification entry.
 
 Why: a Fluid Liquidity proxy routed `operate` to UserModule `0x4bdc...`, while a newer `FluidLiquidityUserModuleMainnet` artifact sat at `0x8bd9...` with byte-identical source but no live selector mapping. Auditing the newer address would have produced a correct-looking report against a contract holding no funds.
 
@@ -124,9 +125,17 @@ improvement. A provenance note is enough; do not spend a byte-diff on it.
 - Build calldata from the deployed ABI, not from the repo's types: a struct field that
   widened (`uint64` to `uint256`) changes the selector, and the proxy fallback then
   reverts with empty data.
+- Read a version constant (`ERC712_VERSION`, `version()`) and two named features before
+  choosing an audit to trust. A live build can be OLDER than both HEAD and the newest
+  audit: if the live source lacks a whole feature family that HEAD has, the newer audit
+  covers code that is not deployed. Map the live version to the older audit and state in
+  the artifact that the newer audit is upgrade-only. Why: a repo with a fresh 2.0.0 audit
+  can sit behind a live 1.1.0 build that has no transfer-authorization or queue surface,
+  so auditing HEAD answers a question the target does not ask.
 
 ## Explorer quirks and diamond staleness
 
+- An explorer's verified contract name and compiler badge can describe a different address or a stale index. One Blockscout page showed `StubContract` compiled with solc 0.8.7 for a runtime whose CBOR tail encoded `0x081900` (0.8.25). Decode the tail (`64736f6c6343` plus three version bytes) and compare it with the page before trusting the record; on a mismatch treat the explorer entry as unreliable and pull source another way rather than auditing the named file. Source retrieval is not closed until the metadata agrees with the page.
 - Etherscan V2 `getsourcecode` returns `SourceCode` as standard-json wrapped in one extra brace pair. Strip one leading and one trailing brace before `json.loads`; a parse failure here does not mean the contract is unverified.
 - Explorer verification can lag a diamond's live facet set. Enumerate `facetAddresses()` and call a getter that exists only in the new feature; a non-zero result proves the feature is live even when the verified `System.sol` still lacks the new fields. Do not conclude the feature is undeployed from stale verified source alone.
 - When live facet bytecode does not match local `deployedBytecode`, report that as a provenance caveat rather than a bug: compiler settings, library linking and dependency versions can all differ. Use on-chain behavior getters for liveness and reserve byte equality for claims that need exact source equivalence.
@@ -238,6 +247,18 @@ anything. A same-length diff whose first divergence sits at the CBOR marker (`a2
 `a2 65 62 7a 7a 72 30`) is metadata-only — executable code is identical. A same-length diff before the
 marker is real drift.
 
+## Selector coverage when the canonical repo omits a legacy file
+
+A V2 repo can drop the legacy contracts that still hold funds (market, attestation, vote, old vouch). Do not conclude the legacy source is unavailable because the current repo lacks the file; pull the audit-era repo or ABI and compare its function selectors against the deployed runtime.
+
+1. Compute every selector from the audit-era ABI or source with `cast sig`, then collect the deployed `PUSH4 <selector> EQ` dispatcher entries (`scripts/evm_dispatcher_selectors.py`). Ignore non-selector PUSH4 constants such as `4e487b71` (Panic) and embedded code runs.
+2. 100% selector coverage proves the function surface, not exact source. Label it `SELECTOR_MATCH`; never upgrade it to `MATCH_EXACT`.
+3. A different runtime length with 100% selector coverage is usually optimizer or settings drift, or a newer/older source revision, not a missing function. Audit the logic from the matching source and state the provenance label in the artifact.
+
+Why: a legacy file that compiles to a different length can still expose the same live API, and a repo that omits the file entirely can still be audited from its audit-era ABI; selector coverage is the cheap bridge between the two.
+
+Count the unknown selectors before reading any code: extract the deployed dispatcher, compute every selector from the repo ABI, and the residue is the new public surface. One unknown selector out of 44 pointed straight at a new `mint(...,string)` overload that the verified source confirmed; zero unknown means the repo ABI still describes the live API even when the version string and code length differ.
+
 ## Same address on several chains is not the same code
 
 Manifests listing one address across Base/Optimism/Unichain invite the assumption that code is shared.
@@ -257,6 +278,29 @@ generation is missing a behavioural commit before calling it a vulnerability.
   `C:/Program Files/Git/cmd/git.exe`.
 - `solc-select install 0.5.16` drops an extensionless `solc-0.5.16` binary; point subprocess at that
   exact path, not `solc-0.5.16.exe`.
+
+## Etherscan-family explorer: verified source from the address page HTML (no API key)
+
+When Sourcify 404s and the Blockscout API needs a proxy or a key, the Etherscan-family page (HyperEVMScan, Basescan, Arbiscan) still ships the whole verified source inline:
+
+1. GET `https://<explorer>/address/<address>#code` with a browser User-Agent. The page is ~1 MB when verified.
+2. Each file is an input attribute pair: `data-cname='<path>' data-csource='<html-escaped source>'`. Match with `data-cname='([^']*)'\s+data-csource='([^']*)'` under DOTALL, `html.unescape` each body, and write files under their original paths so imports resolve. One page yielding 30 to 45 files is normal.
+3. That bundle is the compilation closure of ONE contract, not the protocol. Fetch each in-scope implementation in its own pass (Factory implementation, GlobalStorage, Handler, Referrals, token), then diff each tree against the repo separately: byte-identical files plus one changed file is the real delta and the audit queue.
+4. The page also settles compiler and settings: the badge carries `v0.8.28+commit...` and the embedded metadata JSON carries `optimizer` / `runs`.
+5. Verified source plus an explorer that lags the repo is the normal case for a shipped-once repo whose live build is newer than HEAD: the live delta is what the program pays for, the repo is context only.
+
+## Blockscout: pull the full verified bundle through a browser download
+
+When the explorer is behind a Cloudflare challenge, `curl` returns the challenge HTML and the browser `js()` evaluation has a short timeout, so a 400KB `smart-contracts` JSON cannot be returned through one evaluation. Save it to disk from the browser session instead.
+
+1. Navigate to the explorer origin first: open `https://<explorer>/address/<proxy>` and wait for load. A relative `fetch('/api/v2/...')` from `about:blank` fails to parse.
+2. In `js()`, fetch `/api/v2/smart-contracts/<implementation>` from that origin and build a bundle from `source_code`, `additional_sources`, `compiler_version`, `optimization`, `evm_version`, and `constructor_args`. `additional_sources` is an ARRAY of `{file_path, source_code}`, not a path-keyed map; read those fields, not the object keys.
+3. Gzip the JSON with `CompressionStream('gzip')`, base64 it, and store it in `window.__b64`. Splitting the base64 with `window.__b64.slice()` avoids returning the whole payload through the model.
+4. Before triggering a download, set the browser download directory: `cdp('Browser.setDownloadBehavior', behavior='allow', downloadPath='<absolute dir>', eventsEnabled=True)`. Then build a `Uint8Array` from the base64, wrap it in a `Blob` with `type:'application/gzip'`, and click an `<a download='bundle.tar.gz'>`.
+5. Read the downloaded file with normal file tools, `gzip.decompress`, `json.loads`, then write `source_code` plus every `additional_sources[i].source_code` under its original `file_path`. The saved length must equal the API's `gz_len`; a short file is a truncated download, not a source difference.
+6. Keep each `js()` call to two or three fetches. A loop over eight ranges exceeded the 5s evaluation timeout; persist accumulated state in `window.__...` and split the work across calls.
+
+Why: a Cloudflare challenge and an evaluation timeout both look like "source unavailable", while the browser already has a session that can hand the exact verified bytes to disk.
 
 ## Pitfalls
 

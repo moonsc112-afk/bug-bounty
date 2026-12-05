@@ -1,6 +1,7 @@
 ---
 name: apk-redteam-pipeline
-description: End-to-end Android APK red-team pipeline — automated APK acquisition (Play Store + apkpure + apkmirror fallback), jadx decompilation, secret/URL/JWT/Firebase grep, pinned-cert extraction, exported-component enumeration, Frida runtime instrumentation templates, intent-injection probes. Built from an authorized external red-team engagement where 7 APKs were pulled manually, 4 download attempts truncated, and a hardcoded JWT + 30 internal API endpoints were recovered from one of the apps. Use when target has a mobile app catalogue (Play Store developer page), when you find an APK URL hosted on a web server, or when post-recon mentions "mobile app" in scope.
+description: "Use for Android APK red-team pipeline."
+version: 1.1.0
 sources: authorized-engagement
 report_count: 1
 ---
@@ -16,7 +17,7 @@ Trigger when:
 
 DO NOT use for:
 - iOS-only targets (different pipeline — IPA reverse, MobSF, frida-ios-dump)
-- React Native / Flutter web apps already covered by JS bundle analysis
+- React Native or Flutter **web** apps covered by JS bundle analysis; native Flutter AOT apps with `libapp.so` are in scope and route to `android-app-security-review` plus its `references/flutter-blutter.md`
 - Server-side only assessments
 
 ---
@@ -122,58 +123,6 @@ done
 For a fast "strings only" pass without full decompilation:
 ```bash
 find extracted_<package> -name "classes*.dex" -exec strings -8 {} \; > strings_<package>.txt
-```
-
----
-
-## Stage 3 — Secret grep (the 60-pattern catalog)
-
-```bash
-# URL grep — owned-domain references
-grep -oE 'https?://[a-zA-Z0-9.-]+\.(target1|target2|target3)\.(com|io|net|in)[a-zA-Z0-9./_?=&%-]*' strings_<package>.txt | sort -u
-
-# Internal IP / port URLs
-grep -oE 'https?://(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.|127\.)[0-9.]+(:[0-9]+)?[a-zA-Z0-9./_?=&-]*' strings_<package>.txt
-
-# Cloud credentials
-grep -oE 'AKIA[A-Z0-9]{16}'                            # AWS Access Key
-grep -oE 'aws_secret_access_key[\s:=]+[A-Za-z0-9/+=]{40}' # AWS Secret
-grep -oE 'AIza[A-Za-z0-9_-]{35}'                       # Google API key
-grep -oE 'ya29\.[A-Za-z0-9_-]+'                        # Google OAuth refresh token
-grep -oE 'gh[ps]_[A-Za-z0-9]{36}'                      # GitHub PAT
-grep -oE 'glpat-[A-Za-z0-9_-]{20}'                     # GitLab PAT
-grep -oE 'xox[pbar]-[A-Za-z0-9-]+'                     # Slack token
-grep -oE 'sk-[A-Za-z0-9]{48}'                          # OpenAI API key
-grep -oE 'sk-ant-[A-Za-z0-9_-]{90,}'                   # Anthropic API key
-grep -oE 'AC[a-f0-9]{32}'                              # Twilio Account SID
-grep -oE 'sk_live_[A-Za-z0-9]{24}'                     # Stripe live key
-grep -oE 'pk_live_[A-Za-z0-9]{24}'                     # Stripe publishable
-grep -oE 'mailgun-[A-Za-z0-9-]{40}'                    # Mailgun
-grep -oE 'SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}'    # SendGrid
-
-# JWT (any algorithm)
-grep -oE 'eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*' strings_<package>.txt
-
-# Firebase
-grep -oE '"(api_key|project_id|database_url|storage_bucket|client_id|mobilesdk_app_id|google_app_id|gcm_defaultSenderId)"\s*:\s*"[^"]+"' \
-  extracted_<package>/res/values/strings.xml \
-  extracted_<package>/google-services.json \
-  decompiled_<package>/resources/AndroidManifest.xml 2>/dev/null
-
-# OAuth client secrets
-grep -oE 'client_secret["\s:=]+[A-Za-z0-9_-]{24,}' strings_<package>.txt
-
-# Hardcoded passwords (heuristic — many false positives, manual review)
-grep -oE '"password"\s*:\s*"[^"]+"|password\s*=\s*"[^"]+"' decompiled_<package>/sources/**/*.java 2>/dev/null
-```
-
-### Real-world example finding (anonymized — from an authorized engagement)
-```
-# Customer-facing APK shipped a hardcoded URL of this shape:
-https://api.<client>.example/<path-token>/<resource-token>?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.<payload>.<sig>
-
-# Decoded JWT payload: {"sid":<int>,"iat":<unix-ts>,"exp":<unix-ts>}
-# Expired ~8 years earlier — but path tokens + 30 /v1/* endpoints still useful intel
 ```
 
 ---
@@ -397,6 +346,13 @@ download-apk() {
 - Evidence: extracted strings, decoded JWT, endpoint inventory
 
 ---
+
+
+## Reference index
+
+| Topic | File |
+|---|---|
+| Stage 3 — Secret grep (the 60-pattern catalog) | [references/secret-grep.md](references/secret-grep.md) |
 
 ## Related Skills & Chains
 

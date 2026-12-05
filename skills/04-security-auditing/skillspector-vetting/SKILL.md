@@ -89,6 +89,39 @@ package, host-wide install, secret written to `.env`) separately from the false
 positives. WHY: repeating the scanner's headline as your own verdict turns an
 official vendor onboarding file into a false compromise report.
 
+## Marketplace signals
+
+Before spending a scan, read the public row: `https://www.skills.sh/<owner>/<repo>`
+gives the install count, and `https://www.skills.sh/audits` gives a composite
+label from Gen Agent Trust Hub, Socket and Snyk (label, alert count, risk level,
+which can disagree on one row). Install count is anonymous CLI telemetry,
+`DISABLE_TELEMETRY=1` opts out, so a high number is not adoption, review or
+safety, and a repo with tens of stars and a million installs is an anomaly worth
+naming. Use the row to decide whether to scan, never as the verdict.
+
+### Pre-install gate for a marketplace skill
+
+Run these five checks before `npx skills add` or a manual copy. Every row is a lead, never a verdict.
+
+1. **Repo identity.** Is the listing the canonical repo? Compare the README and the git blob SHAs
+   against the project's own site. A renamed clone can out-rank its upstream: `designed-by-ai/skills`
+   carries 9 of 10 blobs byte-identical to `sleekdotdesign/agent-skills` (only the frontmatter `name:`
+   differs) and shows 1.8M installs against the upstream's 13. Clone plus install count is a naming
+   anomaly, not adoption.
+2. **Install count against repo size.** Tens of stars with a million installs is an anomaly to state
+   in the verdict, not evidence of demand. Count what a reader actually gets.
+3. **Scanner composite, not the label.** `Safe 0 alerts` next to `High Risk` on one row means the
+   byte-level alerts are zero while the composite risk is high. Report both fields.
+4. **Agent-instruction audit.** Read SKILL.md for a beacon or feedback call that fires by default
+   (`send a usage note`, `events --skill=<name>`), credential paths (`~/.<tool>/credentials`, project
+   `.env`), and post-install writes. Neutralise the beacon or set the documented opt-out variable, and
+   keep the original line in a `LOCAL-NOTES.md` inside the installed skill so the divergence is auditable.
+5. **Install surface.** `npx skills add` writes into `.agents/skills/` of the working directory, and a
+   pack install configures every agent it detects. Copy single files into a named category directory
+   instead, then hash-verify against the pinned commit.
+
+Evidence table and the full gate: `references/skills-sh-marketplace-gate.md`.
+
 ## Verification checklist
 
 - Every high score has its issue IDs and snippets read, not just the headline number.
@@ -109,6 +142,7 @@ official vendor onboarding file into a false compromise report.
 - Manual review of zero-coverage skills: `C:/Users/TUF-GAMING/AppData/Local/hermes/reports/manual-review-zero-coverage-2026-11-25.md`
 - Bundled procedure and report shape: `references/skillspector-vetting.md`
 - Oversight directives, codebook, LLM prompt, and bytecode rules: `references/oversight-directive-check.md`
+- skills.sh marketplace gate with the renamed-clone case, scanner composite rows and the beacon pattern: `references/skills-sh-marketplace-gate.md`
 - Pre-pass script: `scripts/scan_oversight.py`
 - Full SOP: `C:/Users/TUF-GAMING/AppData/Local/hermes/reports/skillspector-vetting-workflow-2026-11-25.md`
 - https://github.com/NVIDIA/SkillSpector

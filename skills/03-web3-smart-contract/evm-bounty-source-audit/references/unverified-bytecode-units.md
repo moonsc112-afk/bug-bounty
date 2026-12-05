@@ -19,6 +19,15 @@ A role holder can be an unverified proxy whose implementation looks alarming in 
 4. Test every candidate that moves value or authority, not only `mint`: `burn`, `redeem`, `withdraw`, `set*`, and role management. A `mint(address,uint256)` selector found inside handler code may be an internal call the contract builds for a token, not a public function in the dispatcher.
 5. Separate the role-holder class: EOA holders are a key-compromise assumption, not a code bug; proxy holders need this dispatch and probe pass before any claim. The programme's privileged-address clause still controls whether a role-gated path is payable.
 
+## Naming unknown selectors and reading their bodies
+
+When the dispatcher yields selectors that 4byte cannot resolve, map each to its handler and read the calldata shape instead of stopping at "unknown".
+
+1. `cast disassemble <runtime hex>` (works up to roughly 30 KB of hex; above that the Windows argument-length limit applies) and find `PUSH4 <sel>` followed by `EQ`, then `PUSH2 <dest>` and `JUMPI`. That destination is the function entry.
+2. At the entry, the `CALLDATASIZE`/`CALLDATALOAD` checks reveal the argument shape: a `PUSH1 0x03 NOT ADD` plus `PUSH2 0x0240 ... SLT` sequence with `CALLDATALOAD` length guards means dynamic `bytes`/`string`, while fixed `PUSH1 0x24` comparisons mean static args. That is how an unknown selector in a 7 KB order contract reads as an order-execution entrypoint before any source exists.
+3. Extract every `PUSH4` constant, not only the dispatch pairs, and resolve them. Standard-library selectors appear there too (`transferFrom` 0x23b872dd, `approve` 0x095ea7b3, `balanceOf` 0x70a08231, SafeERC20 errors, the ERC1271 magic value 0x0b135d3f), which tells you what the body calls and whether a signature path exists.
+4. 4byte's first hit can be a collision: `owner()` 0x8da5cb5b returns `ideal_warn_timed(uint256,uint128)` and `transferOwnership` returns a nonsense name. Accept a result only when it matches a known interface the contract imports, the argument shape from step 2, or a selector you computed with `cast sig`; otherwise record it as unresolved. Never invent a signature to make a table look complete.
+
 ## Rule
 Never write an "impossible" accounting ratio into a report as evidence before step 3. Record the exact equality (or the shortfall) instead: equality closes the lead, a shortfall is the actual finding.
 

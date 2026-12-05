@@ -1,7 +1,7 @@
 ---
 name: security-detection-research
 description: "Use when auditing detection rules, IOCs, or agent telemetry."
-version: 1.3.0
+version: 1.4.0
 author: Hermes Agent
 license: MIT
 platforms: [linux, macos, windows]
@@ -53,6 +53,21 @@ maps the whole pack and records the verification run on this machine.
   (Claude Code, Codex, Cursor) and which ones are telemetry only (Hermes Agent).
 - Before connecting an endpoint, price the backfill: Hermes `state.db` sync marks every
   historical session pending, and a cloud connect uploads the last 30 days of sessions.
+- Install with an explicit harness list. `endpoint repair` defaults to `--harness auto`
+  and writes hooks into every detected runtime (Antigravity, Claude Code, opencode,
+  Kiro, Devin, Windsurf), each embedding the log path current at install time. When the
+  log moves, those hooks fail and the host UI disables them. Remove them per harness
+  with `beacon endpoint hooks uninstall --harness <id>` and confirm `installed=false` in
+  `endpoint hooks status`.
+- Treat the runtime log path as part of the hook contract. It is embedded in every hook
+  command and plugin file, so changing `--log-path` requires install or repair to run
+  again and every hook consent to be re-recorded. Repeat `--log-path` in the logon
+  repair command, otherwise the next boot silently reverts to the default path.
+- Hook consent is per `(event, exact command)` pair. `HERMES_ACCEPT_HOOKS=1` bypasses the
+  prompt for that process without writing the allowlist; for unattended runs seed the
+  exact pairs or approve interactively. `hermes hooks doctor` warns when the hook binary
+  mtime changes, which a Beacon reinstall causes even when the command is unchanged.
+  Full recipes: `references/beacon-endpoint-operations.md`.
 
 ## Pitfalls
 
@@ -72,3 +87,4 @@ maps the whole pack and records the verification run on this machine.
 - `references/rule-specificity.md`: decision table for classifying detection rules and reporting false-positive risk.
 - `references/rule-testing-recipes.md`: commands for pinned source scans, YARA clean-profile baselines, branch probes, hardened copies, and import-format verification.
 - `references/agent-telemetry-beacon.md`: Beacon agent-telemetry rule pack, 88-rule map, seven borrowable detection patterns, offline run recipe, and the enforcement and backfill limits.
+- `references/beacon-endpoint-operations.md`: install, log-path move, Hermes hook consent, unattended scheduling, harness cleanup, and uninstall behavior for the Beacon endpoint agent.

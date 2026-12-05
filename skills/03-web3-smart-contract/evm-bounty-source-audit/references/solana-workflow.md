@@ -15,6 +15,11 @@ Split from `SKILL.md` to keep the always-loaded procedure small. Load this file 
 - Oracle: staleness (ts - price_ts vs max_age; future timestamps), exponent bounds, divergence/cap/floor composition, confidence-interval overflow.
 - Trusted-role functions (delegate/admin via Signer + has_one) are NOT external bugs even when they look dangerous (e.g. unchecked add gated to that authority).
 
+## Stake vault donation and account sizing
+
+- Donate 1 base unit to the stake vault, then retry an early withdraw. A withdraw formula that subtracts `stake.amount - vault.amount` panics on underflow once the vault holds more than the stake, and with `overflow-checks = true` the user cannot withdraw until the lock term ends. Add the donation case to every withdraw test; it is a cheap temporary-freeze path that a happy-path suite never sees. Why: the vault token balance is an input to the stake math, so a third party can push it above the recorded principal without owning a stake.
+- Size every PDA/account from the longest realistic input, not the fixture sample. Three strings sharing a fixed budget (an endpoint URL around 30 chars plus an IPFS icon around 53 chars) can exceed a roughly 62-character allocation and fail serialization at register. Test max-length values for each string before calling the account layout safe. Why: a short test string serializes fine while the production URL plus icon does not.
+
 ## On-chain PoC against deployed bytecode (Solana)
 To prove a finding end-to-end without building the Anchor program: dump the deployed ELF (`solana program dump`), run it in solana-program-test via `prefer_bpf` + `tests/fixtures/<name>.so`, create state through the program's own instructions, control Clock via `set_sysvar`, and use a MAIN-vs-CONTROL differential. Full recipe + 2.3.x API quirks + SPL account byte offsets: references/onchain-poc-program-test.md.
 

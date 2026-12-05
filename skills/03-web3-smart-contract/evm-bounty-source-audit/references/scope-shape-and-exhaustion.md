@@ -23,6 +23,18 @@ Do not list `RoleGranted` events as current holders. Grants can be revoked.
 
 A historical grant list that includes a revoked deployer admin is a false scope expansion.
 
+## Live deployments omitted from the scope tab
+
+When the program prose says scope covers "every live deployment" but the Scope tab is an explicit list, treat the tab as the payable set and the prose as a claim to test.
+
+1. Enumerate deployment records in the repo (`deployments/addresses/**`, `contractAddresses.BoringVault` or the equivalent). Deduplicate by `(chain, address)`.
+2. Diff against the extracted scope set. Keep records on chains the program lists; a deployment on an unlisted chain is not a gap.
+3. For each unlisted address, read `eth_getCode` and `totalSupply()`, then fetch the explorer's `/api/v2/addresses/<addr>/token-balances` and the latest `transactions?filter=to` timestamp.
+4. Value holdings with the explorer's `exchange_rate` only as an order-of-magnitude estimate. Label it stale-prone.
+5. Report unlisted live vaults as a scope question with a table: address, symbol, estimated value, last activity. Do not submit a finding on one until the program adds it in writing.
+
+A vault that is live, funded and active but absent from the tab is not payable even when the prose says all live vaults are covered. The gap is still worth surfacing because it is the only remaining surface that can become payable without a code change.
+
 ## Nitro bridge configuration invariants
 
 For an Arbitrum Nitro bridge, `Bridge.activeOutbox() == address(0)` is normal outside an execution. Do not report it as a frozen bridge. In `AbsBridge.executeCall` the gate is `allowedOutboxes(msg.sender)`, and `_activeOutbox` is set only around the call.

@@ -14,6 +14,7 @@
   `POST /v1/chat/completions`, one price per request) and run a testnet host that shares the code
   paths and validation order. Partner/escrow integrations (being a provider on a third-party job
   protocol) escrow in contracts outside the repo: bound them out of scope, don't audit them.
+- Smoke the challenge without paying: missing and malformed `PAYMENT-SIGNATURE` and `X-PAYMENT` must both return 402, never 200 or 500; `OPTIONS` should be a clean preflight; the `PAYMENT-REQUIRED` header must decode as base64 JSON with `x402Version`, `resource`, and `accepts`. A 500 on a malformed header is a boundary bug or a DoS candidate, not a client bug.
 - Test pre-payment validation field by field: validators check sizes and message lists yet skip
   other fields (a `model` id); a skipped field still returns the payment challenge, so its
   post-payment behaviour is a paid-test candidate, not a confirmed bug.
@@ -40,6 +41,38 @@
 - Match the `accepted` requirement to the ENDPOINT: grades and chat/completions offer different `amount`s; echoing the grades accept on a chat request yields "No matching payment requirements" (a harness bug, not a target bug). When a testnet host exists, run them there first:
   faucet test tokens make all of these free (its desk accepts test-USDC / test-UDG); only a
   confirmed finding needs a mainnet re-run.
+
+## Client-side payment safety (when auditing the payer SDK or CLI)
+
+The boundary is not "does it verify the merchant" (the 402 names the payee). It is "can a hostile or
+compromised 402 make the client sign outside the user's cap, or for a token it did not pin".
+
+- Read in this order: where the per-call and daily caps are checked relative to the signature; whether
+the chosen offer is filtered by `scheme + network + asset` against a local token table; whether the
+approval target (Permit2 proxy, spender) is a constant rather than a server-supplied address; whether
+the gateway URL is confined to the documented origin and path prefix; how the daily cap combines
+stablecoin balances across chains.
+- A robust shape checks the cap BEFORE signing, filters offers against the local token table, restricts
+Permit2 to its one chain, approves a fixed proxy, and rejects a 402 with no `accepts`. Then an inflated
+or wrong-asset challenge fails closed with zero signatures.
+- Test with a local mock 402 server: serve an amount above the cap, an unknown asset, a wrong-network
+option, and a path-escape slug. Instrument the signer (a stub that records calls) and assert it was
+never invoked; a thrown error without that assertion can hide a signature produced before validation.
+- `payTo` following the 402 is expected, not a finding: the desk is the merchant. Only an approval or
+transfer to an address outside the documented flow is.
+
+## Paid tool that fetches a caller-supplied URL (SSRF)
+
+- Resolve-then-fetch is a TOCTOU. A guard that runs `dns.lookup(host, {all:true})`, rejects any private
+answer, then calls `fetch(url)` lets `fetch` resolve a second time; a TTL-0 attacker domain can answer
+public to the check and private to the fetch. Verify the guard pins the address (custom dispatcher or
+agent whose `connect.lookup` returns the checked IP) or dials the IP literal with Host and SNI kept.
+- Redirects must be `manual` and re-checked at every hop; the same rebinding applies to each hop.
+- Blocklist hygiene: reject credentials in the URL, cover IPv4-mapped IPv6 by unwrapping it before the
+check, and never add `::ffff:0:0/96` as a single rule (it matches every IPv4 address).
+- Test plan and honest bound: controlled DNS domain, metadata/private target, and record only what the
+tool returns. A tool that returns structured fields (status, decoded payment options) leaks less than a
+raw-body proxy. Report it as a hypothesis until the rebind is observed.
 
 ## Funding a payer for paid (x402) tests
 - EIP-3009 `transferWithAuthorization` payments are gasless for the payer: the facilitator submits and pays gas (verified: testnet payments settled with the payer holding 0 ETH). Fund the payer with the payment TOKEN only. The Permit2 accept option needs a one-time on-chain approval that DOES cost gas: prefer the EIP-3009 option to keep funding gasless.

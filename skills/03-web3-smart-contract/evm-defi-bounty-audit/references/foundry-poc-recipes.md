@@ -43,3 +43,28 @@ Reusable patterns from building Foundry PoCs against deployed contracts and chal
 - When a finding depends on a missing fee charge or missing authorization, prove it on a pinned fork of the deployed contracts before drafting: call the view builder, decode the payload it produces, then call the state-changing entry point from a zero-balance EOA with no signature. Record the request hash and each decoded field. Why: the payload built by the view call is what the contract stores and signs, so decoding it exposes the exact mismatch without broadcasting anything.
 - A high-level Solidity call to an address with no code reverts with empty data. Wrap suspicious calls in `try/catch (bytes memory)` and read the relevant mapping and supply getters on the fork before assuming a role or arithmetic revert. For an ERC-6909 hub, a burn of a token with no registered view contract reverts empty; use an existing token for the live proof.
 - If a public nested mapping getter returns zero for the expected key, recover the real key from event logs: filter by the event signature topic plus the indexed argument, then hash candidate byte encodings and compare against the remaining indexed topic. Encodings such as a 16-byte big-endian index are common and not guessable from the getter alone.
+
+## Vault epoch and queue live tests
+
+Epoch-priced vault with queued withdrawals (Rysk physical vault class). Read the vault's own role model first, then drive one full epoch cycle with `vm.prank` on the real role holder.
+
+1. Roles: `pool.authority()`, then `authority.governor()`, `authority.pricer(addr)`, `authority.guardian(addr)`. Membership-style boolean getters are normal; a reverting no-arg `pricer()` does not mean the role is unassigned. Probe the governor, operator, protocol and pool addresses. One address often holds governor, pricer and guardian.
+2. State: `epoch()`, `isEpochLocked()`, `epochPriceSetTimestamp(epoch)`, `disputePeriod()`. If the current epoch is already locked and priced, warp to `setAt + disputePeriod + 1` and `executeEpochCalculation()` to close it before depositing.
+3. Deposit: `depositSecondary(amount)` (or `depositPrimary` if the mode allows). The amount stays pending until the next execute. Fund the actor from an existing holder with `vm.prank(holder); token.transfer(actor, amount)`. On HyperEVM the wrapped-native `deposit()` can revert for contract callers on a fork; do not fabricate the balance, fund from a holder or assert the short-leg branch instead.
+4. Lock, price, execute: `vm.prank(governor); lockUnlockEpoch(true)`, `setEpochPrices(dpP, dpS, wpP, wpS)` with all four nonzero, warp past the dispute period, `executeEpochCalculation()`. The minted shares sit on the pool, not the depositor.
+5. Redeem: `vm.prank(user); pool.redeem()`, then read `balanceOf(user)`.
+6. Withdraw: `initiateWithdraw(shares)` above `minSecondaryWithdraw`; the receipt epoch is the current epoch; `pendingWithdrawals` increases.
+7. Process: lock, price, execute again. Then read `pendingWithdrawals()` and `epochWithdrawalsProcessed(receiptEpoch)`. A short leg leaves both unchanged and `completeWithdraw()` reverts; that is the both-legs-or-neither design, not a bug. Assert it as the roll-forward branch.
+
+Pitfalls:
+- `getEpochData(epoch)` returns zeros until the epoch executes; pricing lives in `epochPriceSetTimestamp(epoch)` plus the per-epoch price slots.
+- A second `setEpochPrices` in the same epoch reverts as already set; advance the epoch or use the pending one.
+- Do not force a payout by donating the missing asset unless the goal is to prove the funded branch; a real holder transfer is the honest setup.
+
+## Aave V3 flash-loan callback PoC
+
+For a callback that redeems collateral and repays the loan:
+- Assert the pool's own asset balance is unchanged: `IERC20(asset).balanceOf(aavePool) == poolBefore`. Repayment goes to the aToken, not the pool.
+- Assert the premium: `IERC20(asset).balanceOf(aToken) == aTokenBefore + premium`.
+- Assert the executor ends with zero borrowed asset and the receiver's profit equals collateral out minus premium and swap cost.
+- Do not assert `poolBefore - loan`; the loan liquidity comes from the aToken and the subtraction panics or flips on a correct callback.

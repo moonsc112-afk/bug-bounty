@@ -64,6 +64,7 @@ fuzz-harness claims use `llm-fuzz-harness-eval`.
    finished in the same pass.
 
 11. **Add a real-target mode before pointing the harness at a program.** One folder per engagement holding `scope.json` (hosts, deny_paths) and the program's policy. The scope file is the only allowlist and is merged before recon. Inject auth with a repeated `--header "Authorization: Bearer $BB_AUTH"` and print header NAMES only. Keep the lab ground truth default for loopback targets; a non-loopback target gets no truth and renders precision/recall as `n/a` with a note. Ship a preflight that checks python, files, ports, credential presence and the scope JSON without printing any secret value, and cap the first real run's requests.
+12. **Probe five lanes through one wrapper before scaling.** One card per lane, one wrapper that forces model, reasoning effort, `--max-turns` and `--run-budget`, then reads the session cost back. See "Real-engagement lanes" below.
 
 ## Pitfalls
 
@@ -161,6 +162,82 @@ fuzz-harness claims use `llm-fuzz-harness-eval`.
 - Wire every auth edge the fork call actually needs and note it in the recipe: the auction house needs the vat ward for `slip`, the buyer needs `hope` on the auction contract because that contract calls `move`, and a new ilk needs `init` on the rate accumulator rather than a `file` on an uninitialised one. Each missing edge reverts with a generic error that reads like a protocol gate, and each costs a debugging cycle.
 - Treat a null harness result as a coverage ledger, not as "the protocol is safe": count verified negatives, closed classes, and the residual surface, then switch hypothesis or target. A harness proves the invariant it was built for; adding more plumbing re-measures the same negative. Example recipes live in the `evm-bounty-source-audit` skill: its maker-sky module audit reference, section 7, and its GMX v2 fork oracle harness reference.
 
+## Real-engagement lanes
+
+A lab harness scores a pipeline; a live engagement runs lanes. Start with five
+read-only lanes, not twenty.
+
+- One card per lane with four fields: files it may touch, a done condition a
+  script can check, an abort condition, and a budget. Starter file:
+  `templates/lane-card.md`.
+- One wrapper runs every lane and forces model, reasoning effort, `--max-turns`
+  and `--run-budget`, then records the session cost and checks the artifact
+  exists. Hand-typing the command per lane is where the effort setting reverts
+  to a default that returns empty output, billed in full. Exit status is not a
+  result: when the pinned provider dies mid-batch the CLI falls back to the
+  session's default model and returns an empty "successful" run, so compare the
+  recorded session model against the pinned one before counting the lane.
+- Label each lane with the provider and model it actually ran on. A batch that
+  starts on a paid provider and finishes on a free tier is still valid routing
+  evidence, but mixing them silently makes the cost column meaningless and
+  hides which model produced which verdict.
+- Output is five fields: KLAIM / BUKTI (file:line) / VERDICT / PERINTAH / BATAS.
+  The verdict names the OUTCOME, not the anomaly: `BUG ADA`, `BUG TIDAK ADA`,
+  `TIDAK BISA DISIMPULKAN`. An `ADA / TIDAK ADA` enum gets answered literally; a
+  card asking "does the code still use the audited value" came back ADA because
+  a difference existed, even though the code was safe.
+- BATAS is mandatory. A lane that does not state what it skipped cannot stand as
+  a negative.
+- Probe lanes are read-only: `read_file` and `search_files` only, no terminal, no
+  build, no forge. Confirming a negative needs a fork run afterwards, not inside
+  the lane.
+- Asking the cheap executor "can you start?" per card is a card-quality gate,
+  not execution. Label it as a simulation in the report.
+
+A five-lane probe on a remediated target returned five negatives for about six
+cents, which is the right outcome for a routing test and says nothing about the
+contract's safety. Report it that way.
+
+## Staged recon runner (Windows/MSYS)
+
+A recon runner is a harness: discovery, scope filter, probe, report, one file per
+stage. Rules that each cost a debugging cycle when skipped.
+
+- **Hand native binaries a native path.** `subfinder.exe`, `httpx.exe` and
+  friends cannot open `/c/Users/...`; the argument reads as a missing file and
+  the tool can sit waiting on stdin. Convert before passing a path to `-l`,
+  `-o` or `-w`:
+  `winpath() { case "$1" in /[a-zA-Z]/*) printf '%s:/%s\n' "$(printf %s "${1:1:1}" | tr a-z A-Z)" "${1:3}" ;; *) printf '%s\n' "$1" ;; esac; }`
+- **Feed host lists on stdin rather than `-l`.** A pipe exits cleanly where
+  `-l <path>` can block on this build; the same substitution works for
+  `nuclei`. Verify with a loopback target, not a third party.
+- **Send progress lines to stderr.** A stage that does `run tool >> out.txt`
+  also captures anything `run` prints to stdout, so warnings land inside the
+  data file. `say()` writes to `>&2` and tees to the log.
+- **Guard counts on files a dry run never wrote.** `[ -f "$f" ] && wc -l < "$f"`
+  returns empty and breaks the summary; wrap it in a `count()` that echoes 0.
+- **Gate active stages behind a scope file and filter before the first
+  request.** Passive DNS and HTTP probing still touch third-party hosts;
+  content discovery and template scans refuse to run without `-s scope.txt`,
+  and `grep -Ei -f scope` runs on the host list before any tool sees it.
+- **Cap every tool with `timeout`.** `subfinder -all` can run for minutes; a
+  per-tool wall clock (`BB_TIMEOUT`) stops one slow source from stalling the
+  run, and the stage reports a skip instead of hanging.
+- **Test the pipeline without touching a third party.** Put a stub `subfinder`
+  on `PATH` that echoes a loopback URL, run `python -m http.server`, and drive
+  the real script end to end: discovery, resolve, probe, report. Keep
+  `--dry-run` (print commands) and `--selftest` (dedupe and scope filter on
+  synthetic files) green so both paths stay exercisable.
+- Stage the output (`01-subdomains`, `02-dns`, `03-http`, `04-content`,
+  `05-vuln`, `99-report`) and write one `summary.md`; a run that only prints to
+  the terminal leaves no evidence chain.
+- Wordlists are a mandatory argument for `gobuster` and `ffuf`, while
+  `feroxbuster` carries a default. A command sheet that omits `-w` fails on
+  first use.
+
+Working implementation on this machine: `E:/audit/_tools/bb-recon.sh`
+(`--dry-run`, `--selftest`, `--active`, `--deep`, `BB_TIMEOUT`).
+
 ## Local implementation on this machine
 
 - `E:/bbharness` (WSL path `/e/bbharness`): `run.py` pipeline, package `bbharness/`, lab in `lab/`.
@@ -175,3 +252,4 @@ fuzz-harness claims use `llm-fuzz-harness-eval`.
 ## Support files
 
 Verifier decision table and required evidence: `references/verifier-modes.md`.
+Lane card and executor contract: `templates/lane-card.md`.

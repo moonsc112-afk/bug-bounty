@@ -19,7 +19,25 @@ Use before pinning a repo or declaring a target audit-ready. A program's asset l
 - Check the GitHub `license` field and a LICENSE file. A repo with no license is source-available, not open source; do not describe it as licensed.
 - Match the build settings to the live artifact: solc version, optimizer runs, viaIR, evmVersion, libraries, metadata. A different optimizer setting means HEAD does not build the live bytecode. Reconstruct from the Sourcify `stdJsonInput` if the repo settings do not match.
 
-## 2a. NEAR provenance (no Sourcify)
+## 2a. Diamond facet tables and unverified facets
+
+A release manifest or `protocol-config` file is not the live facet table. On an EIP-2535 target, enumerate every diamond before pinning:
+
+- `cast call <diamond> "facets()((address,bytes4[])[])" --rpc-url $R`
+- `cast call <diamond> "facetAddresses()(address[])" --rpc-url $R`
+- Compare selector sets and facet addresses against the release JSON. Post-release replacements are often absent from the manifest, and one can be source-unverified. Scope the report's deployment pin to the diamonds the finding actually touches, not "all contracts".
+
+When a live facet differs from the repo artifact, do not treat the size difference as a logic patch. Metadata length varies, and linked library addresses plus optimizer details change codegen.
+
+1. Strip CBOR metadata at the marker, not a fixed 43-byte tail: `a264697066735822` (IPFS) or `a165627a7a72305820` (bzzr).
+2. Mask artifact library placeholders (`__$...$__`) to zeros of the same length before feeding any tool. Read `deployedBytecode.linkReferences` for each library name and offset. Fetch the live library code, strip its metadata, and compare byte-for-byte. A changed library is the real logic surface.
+3. Run evmole on both: `npx evmole analyze --file <hex> --limit 500`. It returns selectors, arguments, mutability, and `bytecodeOffset`. Identical selector sets and entry offsets mean no function was added, removed, or re-entered.
+4. Decompile both with heimdall-rs (prebuilt linux binary under WSL): `heimdall decompile <hexfile> -a abi.json --include-sol -d -o <dir>`. Diff the outputs. Bodies identical except the linked library address mean recompile/relink, not a source change. Bodies that differ identify the changed functions to review.
+5. `via_ir` may be mandatory (the legacy pipeline can fail stack-too-deep). Optimizer-run variants bracket code size but do not prove the exact live setting. Report "verified-equivalent, no reachable logic delta", never "source-verified", and note that decompilers can omit unreachable code.
+
+Pitfall: metadata is not always 43 bytes; a naive tail strip leaves bytes that look like a logic delta. Pitfall: evmole rejects artifact hex containing `__$...$__` placeholders; zero them first. Pitfall: a live facet byte-length delta of a few hundred bytes is normal codegen, not evidence of an added backdoor.
+
+## 2b. NEAR provenance (no Sourcify)
 
 - Use JSON-RPC `https://rpc.mainnet.near.org`, `method: query`. `request_type: view_account` with `finality: final` gives `code_hash`; `view_code` returns base64 WASM. Decode it, compute sha256, encode the digest as base58 (Bitcoin alphabet) to get the same form as `code_hash`, and record the matched value plus WASM size and finality.
 - NEP-330 contracts expose `contract_source_metadata` through `call_function` with `{}` args. Read `version`, `link` (repo/tree/<commit>) and `build_info` (image, build command, contract path). Call `get_version` too when present.

@@ -36,6 +36,7 @@ Backend menjalankan tiga langkah secara terpisah: verifikasi masih valid, potong
 - Turbo Intruder: `engine=Engine.BURP2`, `gate` untuk menyamakan waktu kirim, lalu lepas burst.
 - HTTP/2 penting karena satu packet mengurangi jitter. HTTP/1.1 multithreading sering terlalu tersebar dan gagal mereproduksi.
 - Mulai dari 10 hingga 30 request di akun sendiri. Jangan gorong-jeorong target tanpa izin.
+- Kalau app tidak bisa dijalankan (snapshot publik tidak lengkap, butuh HSM, atau butuh kredensial), buktikan race di level SQL dengan skema dan transisi state yang sama: dua transaksi membaca state, sama-sama `UPDATE 1`, sama-sama commit. Ulangi dengan `SELECT ... FOR UPDATE` dan update bersyarat untuk menunjukkan perbaikan. Labeli sebagai root-cause proof, bukan live PoC. WHY: lock yang hilang ada di layer persistence, dan burst live tidak mungkin tanpa build atau kredensial.
 
 ## Uji minimal sebelum burst
 
@@ -63,6 +64,8 @@ Transaksi database atomik dengan `SELECT ... FOR UPDATE`, atau distributed lock 
 - Kalau burst tidak pernah menang, cek dulu apakah ada lock, queue, atau rate limit yang memang aktif.
 - Untuk burst dari skrip, buat tiap client/thread lebih dulu lalu lepas bersamaan lewat `threading.Barrier(n)`. WHY: proses pembukaan koneksi menyebarkan waktu kirim, sehingga jumlah respons sukses terhitung lebih rendah dari race yang sebenarnya.
 - Pakai kode atau state key baru untuk tiap percobaan. WHY: resource sekali pakai yang terpakai di percobaan pertama membuat replay berikutnya terlihat seperti tidak ada race, padahal state sudah habis.
+- Buktikan detektornya dulu sebelum menembak target: jalankan probe yang sama ke mock server lokal dalam dua mode, satu dengan cek-dan-tandai tidak atomik dan satu dengan compare-and-set atomik. Detektor harus menyala di mode pertama dan diam di mode kedua. WHY: tanpa kontrol itu, burst yang gagal di target asli tidak bisa dibedakan antara server yang memang benar dan skrip yang salah waktu.
+- Kalau setiap request ditandatangani (RFC 9421 HTTP Message Signature, DPoP, atau tanda tangan yang mengikat path), replay literal akan ditolak oleh verifikasi tanda tangan, bukan oleh enforcement, jadi hasilnya tidak menyimpulkan apa pun. Serangan yang diuji saat itu ikatan path dan header: tanda tangan untuk operasi berhak rendah dikirim ke path lain atau varian path (`//`, `%2e%2e`, trailing slash). WHY: tanda tangan yang mengikat path membuat replay mustahil, sementara path confusion tetap terbuka kalau server menormalkan path setelah verifikasi.
 
 ## Referensi
 

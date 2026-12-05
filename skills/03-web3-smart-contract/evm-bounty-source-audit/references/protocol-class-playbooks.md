@@ -98,3 +98,57 @@ When a factory deploys a governance stack and hands control to a timelock or gov
 - Force a failure at each post-handoff step (operator acceptance, router nomination, role grant, ownership transfer, token transfer) and assert atomic rollback: the previous operator and pending operator are restored, the deployment key is unused, `has...` is false, and every predicted clone address has zero code.
 - Assert bookkeeping matches successes: deployment count, key-to-id mapping, lender array entry, and event id. A reentrant `deployerRecipient` or `manager` can call back into the factory; the push/id read must happen after the external calls and stay consistent.
 - Fuzz the attach path with both outcomes counted in handler state. A handler that catches the target's revert shows zero reverts in the table, so `attachments` and `failures` counters plus `afterInvariant` logging are the evidence that both the success and rollback branches were reached.
+
+## Orderbook perp DEX (Vertex/Nado-style)
+
+Architecture: the `Endpoint` delegates transaction decoding to an `EndpointTx` implementation; the `Clearinghouse` delegatecalls a `ClearinghouseLiq` implementation; `SpotEngine` and `PerpEngine` hold balances. The sequencer submits a batch through `submitTransactionsChecked` (sequencer address + verifier signature). User-signed transactions sit inside that batch, but several tx types carry no user signature at all.
+
+Audit queue, in order:
+- Read every unsigned tx type first (`Deleverage`, `MatchOrdersV2`, `UpdateVenue`): the branch in `processTransactionImpl`, the `Clearinghouse` entry point, then the delegatecall target.
+- Force-deleverage/ADL: require `priceX18` to be bounded to the engine oracle and the subaccount to be underwater; check the counterparty's health after the payment. A caller-supplied price with no bound turns the sequencer batch into a theft primitive.
+- Match-level fields outside the order signatures: `takerAmountDelta`, `productId`, and an OTC flag. An OTC flag that waives the protocol fee is not signed by either order.
+- New signed types: enumerate every field the execution path charges (`feeX18`, `sendTo`, `appendix`) and prove the digest commits to each. A V2 type that reuses the V1 typehash is a cross-type replay.
+- Venue/vault surface: a `VenueDeposit` can carry a signed `recipient` that the on-chain path ignores; a `VenueTransfer` can charge the recipient a fee that is outside the digest; `updateVenue` rotates an operator and its nonce stream.
+
+Live recon:
+- Find opposite positions from the exchange's `FillOrder` logs: topic1 is `productId`, topic3 is `subaccount`; decode the data for price and amount. Dedupe `(productId, subaccount)`, then batch `getBalance(productId, subaccount)`.
+- Do not rely on the engine's `BalanceUpdate` event; it can be empty over hundreds of blocks on a quiet perp.
+- `insurance` is internal and has no getter; `getInsurance()` reverts. Measure the cover as the increase in `availableSettle` after finalizing the victim, or read the Clearinghouse's quote-token balance. Do not price the impact from a guessed getter.
+- Prove a live function exists by calling its selector from an arbitrary address and reading the gate revert (`SequencerGated: caller is not the endpoint`).
+
+PoC:
+- `vm.createSelectFork(<Ink RPC>, <block>)`, read the long and short balances, `vm.prank(endpoint)`, call `clearinghouse.deleverage` with `priceX18` far from the oracle, and assert the counterparty's vQuote flips sign and its health is negative.
+- `mul` in these engines divides by 1e18; compute the payment as `priceX18 * amount / 1e18` and keep it inside `int128`.
+
+### Deleverage impact: nominal vQuote is not cash
+
+- `deleverageImpl` credits `payment` to the attacker's vQuote and debits the counterparty. That is a ledger entry, not a token transfer.
+- `settlePnl` is capped by `state.availableSettle = min(positionPnl, state.availableSettle)`. Read `getStateAndBalance(productId, subaccount).availableSettle` before pricing the impact. A 1e30 price can print a 1e31 nominal gain while `availableSettle` is only 1e23.
+- To prove loss of funds, drive the full path: finalize the victim (`liquidateSubaccount` with `productId = type(uint32).max` and `sender = N_ACCOUNT`) so `socializeSubaccount` moves the insurance cover into `availableSettle`; settle the attacker's vQuote via `Clearinghouse.settlePnl`; withdraw via `withdrawCollateral` and assert the attacker's token balance delta. The price call alone is a primitive; the stage-2 token delta is the payout evidence.
+- Encode raw `SettlePnl` bytes as `abi.encodePacked(uint8(5), abi.encode(SettlePnl(subs, pids)))`. `abi.encode(subs, pids)` can fail at decode; use the struct.
+- `SpotEngine.getBalance` returns a one-field `Balance` (`int128`), not the PerpEngine 3-tuple. `PerpEngine.getBalance` returns `(amount, vQuote, lastFunding)`. A wrong return shape reverts at ABI decode after the call.
+
+### Is the sequencer the only path? Slow-mode probe
+
+- `submitSlowModeTransaction` can accept a type that `processSlowModeTransactionImpl` does not handle. Submission charges the fee and queues it; execution reverts and the queue skips it.
+- Before grading a finding as privileged, submit the same type through slow mode and execute after the delay. If the execution branch exists, the path is unprivileged. If it reverts, the only path is the sequencer batch.
+- In Nado v1.7.0, `Deleverage` is not handled in the slow-mode branch, so that route is closed. Record the probe as a negative, not a finding.
+
+### Trust model for a sequencer-only finding
+
+- Read the protocol's own docs and terms, not only the program rules. A written no-custody promise is the exception that can carry a privileged-role finding.
+- On-chain, read the sequencer's code size (0 = EOA) and the Verifier's batch signer count. Distinguish the batch hash quorum from the user-signature ECDSA set.
+- Platform policy often warns that privileged actions may be downgraded or disqualified. Quote it and address it explicitly; frame the realistic scenario as a bug in the off-chain price construction, not admin malice.
+- The report section that survives triage: quote the docs/terms custody claim, show the exact code path that contradicts it, and state that the contract is the last bound.
+
+## Morpho Blue forks (UZR, Fira, Seamless, MetaMorpho)
+
+Morpho forks add fields to `MarketParams`, so the ABI and the id derivation are the first things to verify.
+
+- Count the struct fields in `ILendingMarket.sol` before decoding `idToMarketParams`. Upstream `MarketParams` has five fields; forks add `ltv`, `whitelist` and sometimes more, reaching seven. A five-field call against a seven-field struct returns truncated values: a 0.88 `ltv` lands in the `lltv` slot and the health analysis inverts. Call the full tuple (`address,address,address,address,uint256,uint256,address`) and re-read.
+- `MarketParamsLib.id()` hashes the whole struct length (`7 * 32` for the seven-field fork), so every added field changes every market id. When `CreateMarket` is outside the explorer log window, take ids from `Supply`/`Borrow`/`Liquidate` topic1 and resolve them with `idToMarketParams` on the full signature.
+- Separate `ltv` from `lltv`. `borrow` and `withdrawCollateral` usually enforce `ltv` (open-position cap) and `lltv` (liquidation threshold); `liquidate` uses `lltv` only. An 88% LTV with a 99.99% LLTV makes liquidation inert until the oracle moves or interest accrues years, so a low-APR market cannot drift into liquidation. `marketConstants` carries the maturity grace and liquidation incentive; a zero `uslLiquidator` disables the post-maturity path.
+- Read the whitelist field. `supply` can require `marketParams.whitelist == msg.sender`, with a MetaMorpho or PermissionedSisuVault as the sole supplier while `borrow` stays open. A single `permissionedAddress` in the vault is a centralization note, not a permissionless bug.
+- Check the IRM setter. A fixed-rate IRM can expose `setBorrowRate` with no role check but allow only one write per market id; an attacker who front-runs `createMarket` can lock the rate at the cap. Griefing and parameter capture, not loss of funds, unless a market is being created at that moment.
+- Price a hardcoded collateral oracle before calling it a bug. A `ChainlinkOracleV2` built on a `StaleOracleFeed` returns `1e36` and a fresh `block.timestamp` for both legs, so the market sees 1:1 regardless of the DEX price. Compare the actual market price and the token's `getFloorPrice()`: with LTV 88% and a 0.92 floor, the collateral cushion is about 4%, and a 2% market discount is not exploitable. The finding shape is a discount that can be pushed below LTV, not the mere existence of a 1:1 feed.
+- Seamless `getLeverageTokenState` returns collateral, debt and equity in the DEBT asset, not in collateral-token units. A pre-liquidation `rebalance` that accepts caller `tokenOut`/`amountOut` is a theft primitive only if the manager holds a material balance; enumerate the manager's tokens and apply `decimals()` before pricing it.

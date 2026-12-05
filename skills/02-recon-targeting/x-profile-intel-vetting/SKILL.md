@@ -21,6 +21,9 @@ original, and what can safely be learned from it.
 
 Load when the operator sends an X post from a bug-bounty or security account
 and asks to dig into the profile, check similar posts, or judge credibility.
+The account does not have to be a security account: a career or industry post
+whose single claim has to be checked against its own attachment goes through
+the same test.
 Also load when a post is a methodology or habit claim with no card, link or
 payload and the operator wants a credibility verdict plus an engineering
 takeaway. Also load when a post is just a one-liner with a payload and the
@@ -61,6 +64,13 @@ count or from a templated caption alone.
   needs dates or an engagement-ranked sample, curl the nitter profile HTML
   directly with a browser User-Agent and parse the `timeline-item` blocks
   (recipe in `blocked-page-recovery`, section 4 X/Twitter).
+- When the nitter route stalls, `https://www.xitter.cf/<handle>` renders about
+  20 `timeline-item` blocks with the status id, a UTC `title=` timestamp, the
+  text in `tweet-content media-body`, and counters in `tweet-stat`; follow its
+  `?cursor=` Load more link for older pages. Save each page with `curl -o` and
+  parse the file, because the terminal truncates output near 50KB and a
+  truncated page still reads like a complete one. The pinned tweet repeats at
+  the top of every page, so dedupe by status id before counting anything.
 - A teaser that says a tool drops "today" without a link has no payload in
   `facets` or `card`. Identify it before answering: resolve the GitHub login
   from the author's bio links or a web search of his name plus known site, since
@@ -135,6 +145,45 @@ block rather than a reward card. The card-date check does not apply.
   for content that has been public for hours, and a matching payload is the
   only evidence that settles authorship.
 
+### 3b. Caption-versus-image and headline-family test
+
+Use when the payload is a screenshot and the caption makes a personal claim (an
+amount, a role, a background, "without coding"), or when the operator asks
+whether an account recycles its headlines.
+
+- Transcribe the attachment first and treat the caption as unverified until
+  every claim in it appears in the transcription. A caption promising a
+  six-figure non-tech job over a screenshot of interview tips is recycled, not
+  summarised; report the two side by side.
+- Inventory 8 to 10 days of standalone posts, drop sub-70-character replies, and
+  group what remains by headline shell rather than topic. A shell used twice
+  inside a week is the pattern.
+- Compare reach between runs of the same shell and quote the later run as a
+  percentage of the first. A collapse to about 1 percent means the recycle did
+  not re-hit even though the format worked once.
+- Take exact counters from `api.fxtwitter.com/status/<id>`, keep one source per
+  table, and report the reply layer too: the share under 70 characters and any
+  hour holding 30 or more of them.
+- Full recipe, including Reddit provenance and the metric arithmetic:
+  `references/engagement-farm-audit.md`.
+
+### 3c. Linked-article age and command-payload syntax test
+
+Use when the "payload" is a link to another author's article or a copy-paste
+CLI command presented as today's tip.
+
+- Fetch the linked article and regex the page's own publication stamp
+  (`"datePublished":"..."`, `"firstPublishedAt":<epoch ms>`) before judging
+  freshness. A post published today that links an article from months ago is a
+  re-share; report both dates and treat the caption as the only new content.
+- Check every flag in a copy-paste command against the tool's upstream README
+  (`raw.githubusercontent.com/<owner>/<repo>/<branch>/README.md`) or `--help`.
+  A malformed argument, such as a URL passed to a domain-only `-d`, proves the
+  poster never ran the line. Give the corrected form, name the defect, and
+  never repeat the broken command as usable.
+- Both defects are quality signals for the account, not for the underlying
+  technique: the article or tool can still be worth reading.
+
 ### 4. Similar-post sweep (when asked about other accounts)
 
 - Web-search the exact caption phrase with `site:x.com` and collect status IDs
@@ -163,7 +212,10 @@ is over a window rather than on one post. Full recipe in
 - Enumerate from the reader mirror `https://x.latent.space/<handle>` and walk its
   `Older results` cursor back to the window start, pacing pages so the origin
   keeps answering. When a page returns empty, re-fetch that same URL through the
-  server-side extractor instead of concluding the feed ended.
+  server-side extractor instead of concluding the feed ended. When the reader
+  mirror does not answer at all (connection failure, zero-byte body), curl the
+  nitter profile hosts from step 1 (`www.xitter.cf`, `nitter.gq`) in the same
+  call and parse the saved pages.
 - Take ids only from the profile-scoped anchor
   `[](https://x.latent.space/<handle>/status/<id>)`. Bare `/status/<id>` links on
   those pages are quoted posts and reply context from other accounts.
@@ -192,6 +244,13 @@ is over a window rather than on one post. Full recipe in
 - Map each payload to a known mechanism and corroborate with a primary source:
   NVD or cve.org for the CVE, the vendor advisory, the upstream GitHub issue,
   or a PoC repo. Keep the author's target and score as claims.
+- When a post attributes an observed behavior to a named research org ("<vendor>
+  found agents doing exactly this"), fetch that org's primary reports and grep
+  the stripped text for the exact artifact claimed (Swagger, OpenAPI,
+  documentation, the tool name). Zero hits across the relevant reports leaves
+  the citation unverified even when the behavior is real. Then search the
+  artifact plus the behavior to find who does document it, and name that source;
+  separate "technique stands" from "attribution is wrong".
 - Where the exact gadget chain is not documented in the sources read, say so.
   Example: ONLYOFFICE `ZipFileAsString` and `GetFontBinary` are documented
   native file reads (DocumentBuilder issue 147, closed December 2025), but a
@@ -205,7 +264,10 @@ is over a window rather than on one post. Full recipe in
 ### 6. Deliver
 
 - Chat answer: verdict on credibility, the post pattern table, card-date
-  findings, payload verdicts, and explicit limits of verification.
+  findings, payload verdicts, and explicit limits of verification. When several
+  forwarded posts arrive in one batch, lead with one verdict table (account,
+  content, verdict), then a short section per post carrying only the one or two
+  numbers that settle it, then the reusable takeaway.
 - A durable report under `<home>/reports/`, delivered with `MEDIA:/absolute/path`.
   When a reusable field test is produced, merge it into the canonical Web/API
   checklist (`<home>/checklists/web-api-checklist.md`) and mirror it byte-for-byte
@@ -235,6 +297,13 @@ is over a window rather than on one post. Full recipe in
   ratio in the
   sampled posts and state the sample size. High-volume accounts have too many
   posts to read all of them, so report the observed ratio, never "all posts".
+- A feed whose standalone posts are nothing but the author's own invite link
+  (Telegram, Discord) is a distribution funnel, not a research feed. Quote the
+  ratio from one rendered page ("6 of 20 items were the invite link alone, 13
+  carried it") before the verdict, and inspect what the remaining items are:
+  re-shared old articles, or one templated card every couple of hours ending in
+  a single store CTA, are the same funnel wearing content. Follower count and
+  join date corroborate only, never decide.
 - A reader mirror renders other accounts' posts inside a profile feed (quotes,
   reply context, reposts). Filtering by status id alone puts a famous line in the
   wrong researcher's mouth, so batch-verify the author before quoting anything,
@@ -279,3 +348,4 @@ is over a window rather than on one post. Full recipe in
 - `web-api-bounty-hunt` - scope-gated field testing of borrowed payload patterns
 - `scripts/profile_sweep.py` - batch fxtwitter status fetch with id verification
 - `references/profile-window-harvest.md` - cursor walk, author filter, corpus and roadmap shape
+- `references/engagement-farm-audit.md` - headline families, reach arithmetic, screenshot provenance

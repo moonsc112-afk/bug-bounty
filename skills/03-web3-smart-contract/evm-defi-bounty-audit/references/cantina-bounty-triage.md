@@ -28,6 +28,13 @@ Rank a shortlist by the platform's own paid figure before reading any code. Ceil
 - **Cantina**: neither the HTML nor the API payload exposes a paid total. Rank by findings/day, age, and paying severity tiers, and say plainly in the verdict that the paid total is unavailable instead of implying one.
 - Paid history can invert a ranking made on testability. Re-rank before opening a lane and write the paid figures into the verdict, so the next session does not repeat the comparison or fall back to the cheap target.
 
+## Sherlock bounty platform
+
+- Live programs are at `https://app.sherlock.xyz/bug-bounties/<id>`; the old `audits.sherlock.xyz/bug-bounties/<id>` URL redirects through `/legacy/bug-bounty/<id>`. Read the program list at `/bug-bounties` when the old id is unknown.
+- The page is server-rendered. `curl` the program HTML and regex every `0x[0-9a-fA-F]{40}` to recover the full scope set even when the Scope tab is virtualized. Dedupe the addresses and store a hash of the sorted set for a watchdog.
+- Deposit is per severity on the submission form, not a platform constant. Read the `Severities it takes` block on the program page; the default is 250 USDC, but a program can set 10. Do not budget the default before checking.
+- `Last updated` is metadata. Compare the scope address set, the detail text, and the known-issues list; a newer timestamp alone is not a scope change.
+
 ## On-chain cross-check
 - Use the public market API for candidate asset addresses, paginate with `limit=100&skip=N`; `limit=1000` is rejected. Batch `eth_call` for getters such as `tokenPrice(address)` and `isRateLimited(address)` across all candidates, then report the exact counts.
 - A zero hit for a configured price or flag is a live-state result, not a code-level vulnerability. Label it as a design observation unless an attacker-controlled loss path is demonstrated.

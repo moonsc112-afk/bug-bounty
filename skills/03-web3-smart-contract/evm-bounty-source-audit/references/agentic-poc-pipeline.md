@@ -1,6 +1,6 @@
 # Agent-driven PoC loop (inside P2 to P4)
 
-> Canonical copy: `bounty-hunt-pipeline/references/agentic-poc-pipeline.md`. Update all copies together.
+> Canonical copy: `evm-bounty-source-audit/references/agentic-poc-pipeline.md`. Other skills point here; edit this file only.
 
 Adapted from the BinChomp N-day pipeline: deterministic scripts collect and
 verify evidence, the model only reasons over that evidence, and every stage has

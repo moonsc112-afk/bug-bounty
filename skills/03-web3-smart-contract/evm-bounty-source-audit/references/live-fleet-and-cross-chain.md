@@ -20,3 +20,53 @@ Full live-authority and fleet survey procedure: `references/live-fleet-auth-surv
 - **Teller math is floor-only in the vault's favour and verified by fuzz**: `shares = floor(amount × ONE / rate)`, premium ≤ MAX_SHARE_PREMIUM (1000) only reduces, `assetsOut = floor(shares × rate / ONE)` ⇒ a deposit→withdraw roundtrip at a fixed rate can never return more than deposited. Invariants that hold over 131k calls: vault assets == Σdeposits−Σwithdrawals, supply == minted−burned, system payouts ≤ deposits, assets ≥ shares×rate. Dust deposits with `minimumMint = 0` mint 0 shares while taking the assets (user-side slippage param, observation only).
 - **Manager guarantees verified by tests**: address/target/selector/value-flag/proof all bind; the trailing drone target (`DroneLib.target` flag) must itself be bound in the leaf; `TotalSupplyMustRemainConstantDuringPlatform` blocks managed mint/burn; re-entrancy with a bad proof cannot execute; **the owner bypasses auth but not the merkle check** (solmate `isAuthorized()` ends with `|| user == owner`: test auth gates from a non-owner caller).
 - **Foundry harness pitfalls (cost real time)**: `vm.prank` is consumed by the next external call, including a view read like `vault.totalSupply()` inside an `if` condition, or a `new Contract()` evaluated as an argument to the call you meant to prank, so deploy into a variable first or use `startPrank`/`stopPrank` in fuzz tests; the invariant fuzzer targets EVERY contract deployed in `setUp` unless restricted, so call `targetContract(address(this))` when ghosts only track handler actions; stub dependencies must be set to the same values the test model uses (a stub accountant left at 1e18 while the test fuzzes rates produces phantom mismatches); `vm.expectRevert` + `vm.prank` ordering is fragile: prefer `startPrank` + expectRevert immediately before the reverting call.
+
+## LayerZero v2 ULN config audit and OApp enumeration
+
+Scope-solving settlement for the two questions that decide whether a config observation is payable.
+
+### Send vs receive authority (settle this before any forgery claim)
+- Read the code, not the asymmetry: `ReceiveUln302.commitVerification` does `getUlnConfig(receiver, srcEid)` against the **receive library's own** storage and calls `_verifyAndReclaimStorage`; the destination receive config is the whole verification threshold.
+- `SendUlnBase._payDVNs` uses the send config only to call `DVN.assignJob` and accumulate fees. It verifies nothing.
+- Conclusion: a send-side 1-DVN (even against a receive 3-of-3) is a fee/liveness asymmetry. A malicious send DVN cannot forge delivery; at most the other receive DVNs are unpaid/unassigned and delivery stalls. Do not file it as a bypass and do not build a forged-packet PoC on it. If a prior pass called this "the one open question", close it here with the two file citations.
+- Zero-DVN configs cannot persist: `UlnBase.getUlnConfig` reverts `LZ_ULN_AtLeastOneDVN` when the merged config has zero required DVNs and zero optional threshold. A config with 0 required + optional 1-of-1 is legal and is effectively a 1-DVN app choice.
+
+### Reading a chain's default receive config
+- `cast call <endpoint> 'getReceiveLibrary(address,uint32)(address,bool)' <unregistered-oapp> <remoteEid>` → `(defaultLib, isDefault)`.
+- `cast call <endpoint> 'getConfig(address,address,uint32,uint32)(bytes)' <oapp> <lib> <remoteEid> 2` → the ULN config (configType 2; type 0/1 reverts `LZ_ULN_InvalidConfigType`). Decode `(uint64 confirmations, uint8 requiredCount, uint8 optionalCount, uint8 threshold, address[] required, address[] optional)`.
+- Cross-check a real OApp, not only an unregistered address: an unregistered address always shows the default, so the default number alone proves nothing about exposure.
+
+### Enumerating OApps (the event that actually exists)
+- The EndpointV2 registration event is `DelegateSet(address,address)`, topic0 `0x6ee10e9ed4d6ce9742703a498707862f4b00f1396a87195eb93267b3d7983981`. `OAppRegistered` is not in the endpoint ABI: a filter for it returns an empty result and reads as "no OApps".
+- `DelegateSet` inputs are NOT indexed. The two addresses are the two 32-byte words in `data`; word 0 is the sender/OApp, word 1 the delegate.
+- Truncate to a real address before every call: take the **last 40 hex chars** of the first word, not the 64-hex word. A 32-byte "address" fails `cast` with `invalid string length`; if stderr is suppressed, every call returns empty and a loop prints `DONE 0` that looks like a clean negative.
+- Then per OApp: `getReceiveLibrary(oapp, eid)` → default flag; the config as above. For value, try `symbol()`/`totalSupply()` on the OApp itself (an OFT is the token) and `token()` on adapters, then price with a small symbol→USD map. A default/1-DVN set whose tokens are zero-supply or obscure (no USDT0/USDC/WETH/WBTC; majors usually set custom configs) is a config-hygiene negative, not a report.
+
+### Batch reads: multicast, not one call per item
+- Multicall3 `aggregate3` selectors depend on the deployed tuple order. Read the deployed ABI (`https://<explorer>/api/v2/smart-contracts/<mc>`) and build the signature from its components; on Ink the order was `(address,bool,bytes)` = `0xd36fb9d3`, while the widely quoted `0x82ad56cb` is `(address,bytes,bool)[]` and reverted. Confirm with one self-call (`getBlockNumber()` through aggregate3) before batching anything.
+- Let `cast` encode when the arg fits: `cast call $MC 'aggregate3((address,bool,bytes)[])((bool,bytes)[])' "[(0xToken,true,0x95d89b41)]"`. Hand-encoding an array of dynamic tuples needs the length + per-element offsets + elements layer; omitting the offsets layer reverts on every batch.
+- Windows command-line limit is ~32KB: a 197-call array in one `cast` invocation dies with `Argument list too long`. Chunk to ~30 calls per invocation and parse `(bool,bytes)` pairs from the output.
+
+### Explorer/API reality per chain
+- Ink Blockscout: `/api/v2/addresses/<addr>/logs` (paginated via `next_page_params`, decoded items), `/api/v2/smart-contracts/<addr>` for ABI + name; the Etherscan-style `/api?module=logs&action=getLogs&topic0=…` also answers there.
+- Sei: `api.seiscan.io` V1 is deprecated and demands Etherscan V2 (API key); the public RPC caps `eth_getLogs` at 2,000 blocks, so a 246M-block range is unenumerable without a key. Record the window as unobserved, never as zero events.
+- Source provenance: `https://api.github.com/repos/<org>/<repo>/git/trees/<sha>?recursive=1` lists the audited tree; raw-pull only the needed `.sol` files instead of cloning. Expect the "final audit commit is byte-identical to main" claim to be checkable this way.
+- Background shell loops may not inherit the interactive PATH: `cast` inside a `background=true` loop silently returns empty. Use the absolute binary (`/c/Users/<user>/.foundry/bin/cast.exe`) or run the loop in the foreground, and print attempted-vs-succeeded counts so a systemic failure cannot masquerade as a zero result.
+
+## Merkle-managed vault leaf reconstruction (BoringVault-style)
+
+Use when live roots do not match repo leaf JSON and you need to decide whether a historical manage call bound the recipient.
+
+1. Pull a `manageVaultWithMerkleVerification` transaction from the explorer (`/api/v2/addresses/<manager>/transactions?filter=to`). The `raw_input` field is the calldata.
+2. Decode with `cast calldata-decode "manageVaultWithMerkleVerification(bytes32[][],address[],address[],bytes[],uint256[])" <calldata>`. The five arrays print in argument order.
+3. For each action, `eth_call` the decoder with that action's `targetData`. The decoder implements the same selector as the target call and returns `abi.encode(bytes packedAddresses)`.
+4. If the decoder reverts with a config error, its mutable state changed after the transaction (for example a whitelisted executor). Read the setter events, then replay with `eth_call` state override at the relevant storage slot; no archive node is needed.
+5. Leaf = `keccak256(abi.encodePacked(decoder, target, valueIsNonZero ? 0x01 : 0x00, selector4, packedAddresses))`. A drone call appends the extracted drone target before hashing.
+6. Verify with sorted-pair keccak against `manageRoot(strategist)` read live. A proof match proves both the method and the root; a mismatch means the root rotated or a field is wrong.
+7. Compare the returned packed addresses with every address argument in `targetData`. An address present in calldata but absent from the leaf is unbound. If the only caller is a strategist, record it as a trusted-role observation, not a bounty finding.
+
+Pitfalls:
+
+- Do not require historical `eth_getCode` from a public RPC. Many endpoints return 403 for old state. Use current code plus a state override.
+- `abi.encodePacked` encodes the bool as one byte and the selector as four bytes. `abi.encode` changes the leaf and every proof fails.
+- `cast calldata-decode` prints nested arrays one line each. Align proofs, decoders, targets, calldata and values by index before hashing.

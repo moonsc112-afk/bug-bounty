@@ -42,6 +42,31 @@ Classify each `exploit.html` as a real browser page or a `<pre>` source viewer.
 A viewer that says the code runs in a harness is not a browser exploit. Report
 missing dependencies by exact filename.
 
+## Stale catalog: quantify the drift, then take the generator
+
+When the repo is a per-package catalog of vulnerable versions, the durable asset
+is usually the script that builds the catalog, not the catalog. Read it (a
+`make-md.sh`-style file is small): if it pins every published version in turn,
+runs every payload against it, and appends the version to the table only when the
+payload printed the marker, the table is a test log and can be cited as one. Note
+the crash handler that keeps the batch alive
+(`process.on('uncaughtException', ...)`); it is why a batch of crashing payloads
+still yields a complete log.
+
+Quantify the staleness instead of asserting it. For each package folder read the
+claimed `Latest version` from its README and compare with
+`https://registry.npmjs.org/<pkg>/latest`, then report the count and two or three
+concrete pairs (`ini 2.0.0 to 7.0.0`, `dot-prop 6.0.1 to 10.2.0`). A frozen
+catalog is still a payload dictionary: name the pattern that survives the freeze
+(`__proto__` vs `constructor.prototype`, where a filter blocks one spelling and
+not the sink) and require the version to be re-read from the target's own
+lockfile.
+
+Then restate the harness as the transferable mechanic: the version axis becomes
+deployed implementation or fork height, the payload axis stays the test, and the
+document is generated from the run log with no hand-typed cell. That translation
+is the part worth building on another stack.
+
 ## Verdict shape
 
 One row per item: target, claimed result, evidence actually present in the tree,

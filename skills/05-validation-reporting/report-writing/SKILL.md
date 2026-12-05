@@ -1,6 +1,7 @@
 ---
 name: report-writing
-description: Bug bounty report writing for H1/Bugcrowd/Intigriti/Immunefi — report templates, human tone guidelines, impact-first writing, CVSS 3.1 scoring, title formula, impact statement formula, severity decision guide, downgrade counters, pre-submit checklist. Validation gates and the submittability/always-rejected decision are owned by finding-validation-gate; this skill owns the written report itself (templates, tone, formulas). Use after validating a finding and before submitting. Never use "could potentially" — prove it or don't report.
+description: "Use when writing a bounty report."
+version: 1.1.0
 sources: community, operator_experience
 ---
 
@@ -64,277 +65,6 @@ Unauthorized access to user data
 
 ---
 
-## HACKERONE REPORT TEMPLATE
-
-```markdown
-## Summary
-
-[One paragraph: what the bug is, where it is, what an attacker can do. Be specific.
-Include: endpoint, method, parameter, data exposed, required access level.]
-
-Example: "The `/api/users/{user_id}/orders` endpoint does not verify that the
-authenticated user owns the requested user_id. An attacker can enumerate any
-user's order history, including PII (email, address, phone) and purchase history,
-by incrementing the user_id parameter. No privileges beyond a standard free
-account are required."
-
-## Vulnerability Details
-
-**Vulnerability Type:** IDOR / Broken Object Level Authorization
-**CVSS 3.1 Score:** 6.5 (Medium) — AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N
-**Affected Endpoint:** GET /api/users/{user_id}/orders
-
-## Steps to Reproduce
-
-**Environment:**
-- Attacker account: attacker@test.com, user_id = 123
-- Victim account: victim@test.com, user_id = 456
-- Target: https://target.com
-
-**Steps:**
-
-1. Log in as attacker@test.com, obtain Bearer token
-
-2. Send the following request:
-
-```
-GET /api/users/456/orders HTTP/1.1
-Host: target.com
-Authorization: Bearer ATTACKER_TOKEN_HERE
-```
-
-3. Observe response:
-
-```json
-{
-  "orders": [
-    {"id": 789, "items": [...], "email": "victim@test.com", "address": "123 Main St..."}
-  ]
-}
-```
-
-The response contains victim's full order history and PII despite being requested
-by a different user.
-
-## Impact
-
-An authenticated attacker can enumerate all user orders by iterating user_id values.
-This exposes: full name, email, shipping address, purchase history, and payment
-method (last 4). With ~100K users, this represents a mass PII breach affecting
-all registered users. Exploitation requires only a free account and takes minutes
-with a simple loop.
-
-## Recommended Fix
-
-Add server-side ownership verification:
-```python
-if order.user_id != current_user.id:
-    raise Forbidden()
-```
-
-## Supporting Materials
-
-[Screenshot showing attacker's session returning victim's order data]
-[Video walkthrough if available]
-```
-
----
-
-## BUGCROWD REPORT TEMPLATE
-
-```markdown
-# [IDOR] User order history accessible without authorization via /api/users/{id}/orders
-
-**VRT Category:** Broken Access Control > IDOR > P2
-
-## Description
-
-[Same impact-first paragraph as HackerOne summary]
-
-## Steps to Reproduce
-
-[Same structured steps — exact HTTP requests, exact responses]
-
-## Proof of Concept
-
-[Screenshot/video showing the actual impact]
-
-## Expected vs Actual Behavior
-
-**Expected:** 403 Forbidden when user_id does not match authenticated user
-**Actual:** 200 OK with victim's full order data
-
-## Severity Justification
-
-P2 (High) — Direct read access to other users' PII. Affects all user accounts.
-No user interaction required. Exploitable by any authenticated user.
-Automated enumeration could exfil all [N] user records in minutes.
-
-## Remediation
-
-Add ownership verification: `if order.user_id != current_user.id: raise 403`
-```
-
----
-
-## INTIGRITI REPORT TEMPLATE
-
-```markdown
-# [Bug Class]: [Exact Impact] in [Endpoint/Feature]
-
-## Description
-
-[Impact-first paragraph. Start with what an attacker can do, not with how you found it.
-Include: endpoint, method, parameter, data exposed, required privileges.]
-
-## Steps to Reproduce
-
-**Environment:**
-- Attacker: email=attacker@test.com (standard account, no special role)
-- Victim: email=victim@test.com
-- Tested: [date]
-
-**Reproduction steps:**
-
-1. [Login as attacker / visit URL / send request]
-
-2. Send the following HTTP request:
-
-\```http
-METHOD /endpoint HTTP/1.1
-Host: target.com
-Authorization: Bearer ATTACKER_TOKEN
-Content-Type: application/json
-
-{"param": "victim_id_here"}
-\```
-
-3. Observe response contains victim's private data:
-
-\```json
-{"email": "victim@test.com", "address": "123 Main St", ...}
-\```
-
-## Impact
-
-[Specific, quantified impact. What data, how many users, what can attacker do.]
-
-CVSS 3.1 Score: X.X ([Severity]) — AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N
-
-## Remediation
-
-[1-3 sentence concrete fix. Include code if helpful.]
-
-## Attachments
-
-[Screenshot or Loom video showing the impact — Intigriti triagers prefer video for complex bugs]
-```
-
-**Intigriti-specific notes:**
-- Title format: `[Bug Class]: [One-line impact]` (no formula required, but keep it specific)
-- Severity is set by you: Critical/High/Medium/Low/Exceptional
-- CVSS 3.1 is standard (CVSS 4.0 also accepted on newer programs)
-- PoC video is valued much more than screenshot alone — record with Loom
-- Safe harbor: Intigriti enforces it, be comfortable going slightly aggressive with testing
-
----
-
-## IMMUNEFI REPORT TEMPLATE
-
-```markdown
-# [Bug Class] — [Protocol Name] — [Severity]
-
-## Summary
-
-[One paragraph with: root cause, affected function, economic impact, attack cost.
-Include numbers where possible: "attacker can drain $X in Y transactions."]
-
-## Vulnerability Details
-
-**Contract:** `VulnerableContract.sol`
-**Function:** `claimRedemption()`
-**Bug Class:** Accounting State Desynchronization
-**Severity:** Critical
-
-### Root Cause
-
-[Exact code snippet showing the vulnerable code with comments]
-
-## Proof of Concept
-
-```solidity
-// SPDX-License-Identifier: MIT
-pragma solidity ^0.8.0;
-// Foundry PoC — run: forge test --match-test test_exploit -vvvv
-
-contract ExploitTest is Test {
-    // ... full working exploit
-}
-```
-
-## Impact
-
-[Quantified: "Attacker can drain X% of TVL = $Y at current rates.
-Requires $Z gas. Attack is repeatable."]
-
-## Recommended Fix
-
-[Specific code change with before/after]
-```
-
----
-
-## CANTINA SUBMISSION FORM
-
-Cantina uses one finding per form. The field map, the six-heading Finding Description template, the 512-character Risk rule, attachment rules and duplicate-credit behavior are in `references/cantina-submission-form.md`.
-
-## MANTIS SUBMISSION VIA MCP
-
-Mantis runs the program as MCP tools: `get_bounty` for scope, assets and rewards, `submit_report` for the report, `get_submission` and `list_messages` for the thread. Field caps, assetId mapping, the approval boundary, `add_submission_note` (a private team note the hunter never sees) versus `add_submission_followup`, and the monitor recipe are in `references/mantis-submission.md`. Never submit before showing the exact description, title, severity and asset; the operator owns the account steps and the final go-ahead.
-
-## CVSS 3.1 QUICK SCORING
-
-### Formula
-```
-CVSS = f(AV, AC, PR, UI, S, C, I, A)
-```
-
-### Metric Quick Picks
-
-| Metric | Value | Weight | When |
-|---|---|---|---|
-| **Attack Vector (AV)** | Network | +0.85 | Via internet |
-| | Local | +0.55 | Local access needed |
-| **Attack Complexity (AC)** | Low | +0.77 | Repeatable |
-| | High | +0.44 | Race/timing needed |
-| **Privileges Required (PR)** | None | +0.85 | No login |
-| | Low | +0.62 | Regular user account |
-| | High | +0.27 | Admin account |
-| **User Interaction (UI)** | None | +0.85 | No victim action |
-| | Required | +0.62 | Victim must click |
-| **Scope (S)** | Changed | higher | Affects browser/OS/other |
-| | Unchanged | lower | Stays in app |
-| **Confidentiality (C)** | High | +0.56 | All data exposed |
-| | Low | +0.22 | Limited data |
-| **Integrity (I)** | High | +0.56 | Can modify any data |
-| **Availability (A)** | High | +0.56 | Crashes service |
-
-### Typical Scores by Bug Class
-
-| Bug | Typical CVSS | Severity |
-|---|---|---|
-| IDOR (read PII) | 6.5 | Medium |
-| IDOR (write/delete) | 7.5 | High |
-| Auth bypass → admin | 9.8 | Critical |
-| Stored XSS (any user) | 5.4–8.8 | Med–High |
-| SQLi (data exfil) | 8.6 | High |
-| SSRF (cloud metadata) | 9.1 | Critical |
-| Race condition (double spend) | 7.5 | High |
-| GraphQL auth bypass | 8.7 | High |
-| JWT none algorithm | 9.1 | Critical |
-
----
-
 ## SEVERITY DECISION GUIDE
 
 ### Critical (P1)
@@ -390,24 +120,6 @@ Each YES raises severity:
 
 ---
 
-## Self-hosted form submission packaging
-
-A self-hosted program often uses WordPress Contact Form 7 or a similar CRM form with its own field limits, attachment rules and captcha. Read the rendered form before drafting; the program page's prose can be stale.
-
-- Enumerate every field and read `maxlength`, `accept`, required flags and the slider bounds from the DOM. CF7 commonly caps single-line inputs at 400 characters and textareas at 2000. A paste over the cap is silently truncated, often cutting the impact or the fix.
-- Count each field programmatically after drafting, not by eye. Keep the summary, steps and impact under the cap. If the cap is too small for the full proof, move the detail into an attached evidence file and keep the form text to the claim, the path and the pointer.
-- The file input's `accept` list is authoritative, not the page text. When TXT, PDF or ZIP is accepted, attach a plain-text or PDF evidence bundle with the pinned commit, the source excerpt, the data flow, the PoC command and output, the impact and the fix. Use a PNG evidence card only when images are the only accepted format, and attach both when the form allows more than one file.
-- Deliver the submission as field-by-field copy-paste blocks in form order, with the slider value and the absolute attachment path, and no field labels inside the blocks. The operator submits from their own browser: CF7 carries hidden nonce and captcha fields, the account step is theirs, and an agent submission would need their identity and their consent to the terms.
-- After submission, ask for the confirmation text or reference number. A self-hosted form often states it will not reply to duplicates or non-security reports, so silence is not proof of a bad submission.
-
-## Local submission kit for email handoff
-
-When preparing a report kit the operator will email, build a directory with `REPORT.md`, `EMAIL.md`, `README.md`, `EVIDENCE/`, and `SHA256SUMS`. Make every evidence path in the report relative to the kit root, not an absolute local path. Regenerate `SHA256SUMS` after every text edit, verify with `sha256sum -c`, then create the ZIP and check its CRC with `zipfile.testzip()` or `unzip -t`. Keep quoted vendor text verbatim even when it contains an em-dash; apply the no-em-dash rule to your own prose in REPORT, EMAIL, and README. Fill researcher placeholders with `[TOFILL: ...]` rather than inventing a name.
-
-## GitHub private advisory (open-source maintainers)
-
-When the target is an open-source project with a GitHub security policy rather than a bounty platform, the channel is `https://github.com/<org>/<repo>/security/advisories/new`. Field map, impact discipline, incomplete-fix follow-ups, sanitized attachment bundle and the triager questions to pre-answer: `references/github-private-advisory.md`.
-
 ## Hardening notes are a different artifact from a finding
 
 A defense-in-depth observation, an operational recommendation, or an improvement suggestion is not a vulnerability report. Write it as its own document with these rules:
@@ -419,13 +131,17 @@ A defense-in-depth observation, an operational recommendation, or an improvement
 
 For an email handoff, deliver the subject line, the absolute body file path, and numbered send steps (fill the name, copy the body, keep the subject, do not attach artifacts, save the sent copy, wait for the stated acknowledgement SLA). Never send it and never type credentials. This is the same operator-owned submission boundary as the self-hosted form: the agent prepares the draft and the proof, the operator performs the public action.
 
+When no mail account is configured, also build a ready-to-open `.eml` with `To`, `Subject`, `X-Unsent: 1`, the body, and the attachments, plus a plain-text copy. The operator opens it in their own client. Do not attempt SMTP setup and do not ask for an app password in chat.
+
 ## Hosted submit forms: the PoC is a fenced block in the body, pasted intact
 
 When the operator says to package a report "like the last one", the deliverable is always the same set: fence check, number reconciliation against the cited artifact, an LF `<name>-submission.md` copy, the copy page, and the title plus severity for the form. Reconcile first; every number fix invalidates the copy and the page.
 
 Sherlock and the hosted platforms render and validate the report body you type into the form. Their own warning says the PoC must be added as a code block inside the report, not as a gist or a file, and a badge reading "No code block yet" stays up until a fenced block is detected. Never attach the report when the form says that. The local `.md` is a clipboard source, not a deliverable.
 
-Never have the operator copy a long report out of rendered chat. The renderer drops fence lines, elides long lines mid-identifier, and masks secret-shaped assignments (`apiKey: '...'` arrives as `apiKey: ***`), so the paste loses the code block and the PoC stops compiling. Clipboard from the file instead, or build a copy page with `scripts/make_copy_widget.py`. Procedure, verification commands and post-paste checks: `references/hosted-form-paste.md`.
+Never assume the operator can copy a long report out of rendered chat. The renderer drops fence lines, elides long lines mid-identifier, and masks secret-shaped assignments (`apiKey: '...'` arrives as `apiKey: ***`), so the paste loses the code block and the PoC stops compiling. Clipboard from the file is the default, or build a copy page with `scripts/make_copy_widget.py`. Procedure, verification commands and post-paste checks: `references/hosted-form-paste.md`.
+
+When the operator explicitly asks for the full text in chat, give one plain-text block with `===== TITLE =====`, `===== SUMMARY =====`, `===== DETAILS =====`, `===== PROOF OF CONCEPT =====`, `===== IMPACT =====` separators, then a field-to-line-range index for each block. The operator copies the exact range for each form field; do not make them reconstruct the report from rendered prose. Keep the canonical file on disk and attach it as the fallback.
 
 ## Make every number and proof pointer resolve to its artifact
 
@@ -440,6 +156,22 @@ Recompute each cited figure from the artifact the body names, in code, before pa
 - A local absolute path (`E:/audit/...`) is not evidence for an external reviewer. Inline the log or the source, or replace the path with the exact command plus the artifact hash.
 
 Reconciliation patterns, the freeze-and-cite recipe and the verification script: `references/artifact-consistency.md`.
+
+## Pin the released tag, not the tested HEAD
+
+Name the released tag and the commit the PoC actually ran on, and prove the affected files are identical. Resolve the tag with `git rev-parse vX.Y.Z`, then run `git diff <tag>..<tested-commit> -- <affected files>`; an empty diff lets the header say "v2.1.4 (tag `<tag-sha>`); PoC executed on `<tested-sha>`; the affected files are identical between the two commits". WHY: a report that calls a branch HEAD "the affected version" invites a "not reproducible on the shipped build" rejection, and the program patches and pays against the tag.
+
+## Check the release branch that targets main
+
+Before submitting, inspect the open release PR for the next version. Diff the affected files at its head: if the vulnerable pattern is gone, the finding may already be fixed in the next release and must be reframed or held. If it is unchanged, add a short "Upstream status" line naming the branch, its head and the unchanged pattern. WHY: triage checks the latest branch first, and a finding already patched there becomes a known issue.
+
+## The PoC spec must reproduce on the released tag
+
+Hardening the audit copy changes the repo spec to assert the fixed behavior, so that spec no longer reproduces the finding. Package a separate spec reconstructed for the released tag, name the checkout it targets, and keep the pre-fix output in the evidence file. Never point a submission at a spec that passes only on the patched tree: the triager runs it and sees a rejection.
+
+## Sequence multiple findings on one program
+
+Submit the strongest finding first and hold the weaker sibling until triage answers. The first response usually states how the program reads its exclusion clause, and that answer decides whether the weaker finding is worth the fee and the reputation risk. Put the rule in the operator checklist: accepted or clarification means submit the second; exclusion or duplicate means park it.
 
 ## THE 60-SECOND PRE-SUBMIT CHECKLIST
 
@@ -468,47 +200,12 @@ Reconciliation patterns, the freeze-and-cite recipe and the verification script:
 [ ] Attachment format is in the form's accept list; TXT/PDF/ZIP evidence bundle built when accepted
 [ ] Hardening note opens with "no finding, no reward requested" and asks which channel
 [ ] Email handoff gives subject, body path and numbered send steps; agent did not send
+[ ] Release tag resolved; tested commit's affected files identical to the tag; both named
+[ ] Open release PR checked; upstream status line added when the pattern is unchanged
+[ ] PoC spec reproduces on the released tag, not only on the patched audit tree
+[ ] Multi-finding order: strongest first, weaker held until triage responds
 [ ] Submission handed off as field-by-field text + attachment path; agent did not submit
 ```
-
----
-
-## CVSS 4.0 QUICK REFERENCE (newer programs)
-
-CVSS 4.0 replaced CVSS 3.1 in November 2023. Some newer programs require it.
-
-### Key Differences from CVSS 3.1
-
-| Metric | CVSS 3.1 | CVSS 4.0 |
-|---|---|---|
-| Attack Vector | Network/Adjacent/Local/Physical | Same |
-| Attack Complexity | Low/High | Low/High |
-| **NEW**: Attack Requirements | (didn't exist) | None/Present (replaces some PR/UI) |
-| Privileges Required | None/Low/High | Same |
-| User Interaction | None/Required | None/Passive/Active |
-| Scope | Unchanged/Changed | REMOVED |
-| **NEW**: Sub-Impact metrics | (didn't exist) | Vulnerable/Subsequent system impact |
-
-### CVSS 4.0 Score Examples
-
-| Finding | CVSS 4.0 Score | Vector |
-|---|---|---|
-| Unauthenticated RCE | 10.0 | CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H |
-| IDOR read PII, auth required | 6.9 | CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N |
-| Stored XSS, admin views it | 8.2 | CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:P/VC:H/VI:H/VA:N/SC:H/SI:H/SA:N |
-| SSRF → cloud metadata | 8.7 | CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:H/SI:H/SA:N |
-
-### Quick CVSS 4.0 Calculator
-```
-Use: https://www.first.org/cvss/calculator/4.0
-Key fields:
-  VC/VI/VA = Vulnerable System Confidentiality/Integrity/Availability
-  SC/SI/SA = Subsequent System (downstream impact)
-  AT = None (no special condition) | Present (race/specific config needed)
-  UI = None | Passive (victim visits URL) | Active (victim takes explicit action)
-```
-
-**Practical rule**: If program uses CVSS 4.0 and you don't know the vector, use the calculator and include the full string starting with `CVSS:4.0/AV:...`. Programs cannot dispute a valid vector string.
 
 ---
 
@@ -617,24 +314,22 @@ bullet unless the program explicitly pays governance capture.
 
 When the operator asks you to name your shortcomings, produce an unsanitized limitations ledger with concrete process mistakes (wrong target, stale claim, undetected layout defect, unverified assumption, skipped check), not an apology. Pair it with a ranked list of remaining surfaces, each with its unblocking condition, and deliver it in the requested format. WHY: the operator wants a usable review document a later session can act on, and a ranked lead list turns the self-critique into work.
 
+## Prior CVEs and duplicate policy
+
+Before writing a local privilege-escalation report on a product with a public CVE history, search the component and the program's duplicate or known-issue rules. If the current build still carries the root cause, frame the report as a regression or a distinct vector and cite the prior CVE with its affected and fixed versions. If the same mitigation covers it, say so plainly; a first-valid-report rule can make it a duplicate regardless of the new vector. A current-build marker plus the old CVE is a legitimate report; staying silent about the CVE is not.
+
 ## Closed or out-of-scope findings are portfolio samples
 
 When the program is finished, paused, or the affected file is explicitly out of scope, the report is a portfolio sample. Put the program status and the exclusion in the header, do not imply it was submitted, and do not price a submission fee or promise a payout. Keep the root cause, PoC and fix precise; a technically correct finding on a dead program is not a payable report. If the operator wants it for a portfolio, say which parts transfer (the bug class, the PoC, the fix) and which do not (severity, payout, platform credit).
 
-## Cross-check dossier (independent-review package)
 
-When the operator asks for a report to be examined by another model or auditor, the deliverable is an adversarial review package, not the submission report. Its purpose is to let the reviewer try to break the conclusions, so build it in this order:
+## Reference index
 
-1. Executive verdict: status of every finding and what changed since the last version.
-2. Source-data table: clickable URLs for the repo at the pinned revision, the program scope page, the prior audits/known-issue lists, and the explorer pages of every cited address. Aggregator pages are not primary sources.
-3. Reproduction block: local artifact paths, SHA-256 hashes computed while building the document (never copied from memory), and the exact commands including any non-default binary path.
-4. One section per finding: root cause with pinned file:line, asserted impact, on-chain or fork proof, and the honest bound of the proof.
-5. Closed observations: candidates that were investigated and rejected, with the disproof, so the reviewer does not redo them.
-6. Verification table: baseline tests, negative controls, scope checks, freshness checks.
-7. **Unsanitized limitations section**: enumerate process mistakes, weak findings, unverified assumptions, coverage gaps, and confirmation-bias risks in plain language. End with concrete questions for the reviewer, phrased so a yes answer would overturn a conclusion.
-8. Conclusion that does not restate the whole document.
-
-Write this dossier in the operator's language with English technical terms preserved, and use no em-dashes anywhere in it. A reviewer cannot challenge a claim whose source, hash, or command is missing; omitting the limitations section turns the exercise into confirmation rather than cross-check.
+| Topic | File |
+|---|---|
+| Submission templates: HackerOne, Bugcrowd, Intigriti, Immunefi, Cantina, Mantis | [references/templates-and-cvss.md](references/templates-and-cvss.md) |
+| CVSS 3.1 and CVSS 4.0 quick tables | [references/templates-and-cvss.md](references/templates-and-cvss.md) |
+| Submission packaging, advisory and cross-check dossier | [references/templates-and-cvss.md](references/templates-and-cvss.md) |
 
 ## Related Skills & Chains
 
@@ -717,4 +412,5 @@ Two valid paths:
 2. **Downgrade the severity claim to match what you actually demonstrated.** "IDOR on /api/users/{uid} reading email + role" is real and reportable; "IDOR chained to potential admin takeover" is not until you demonstrate the takeover.
 
 Pick one. Never split the difference with "could potentially" or "may allow" — those phrases are the triager's signal that the report is theoretical, and theoretical reports get N/A.
+- **`report-draft-triage`** — When the draft is assembled and the question is "is this ready". Workflow primitive: it runs the AI-slop pass and the class gotchas over the finished body; this skill owns the templates it checks against.
 - **`bounty-hunt-pipeline`** — When P6 Deliver starts. Workflow primitive: P6 loads this skill for the platform-specific template (H1 / Bugcrowd / Intigriti / Immunefi).

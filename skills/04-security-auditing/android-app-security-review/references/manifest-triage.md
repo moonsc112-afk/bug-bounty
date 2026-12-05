@@ -48,7 +48,8 @@ A HIGH flag is a surface. It becomes a finding only when the checklist proves se
 
 ## Pitfalls
 
-- Resource references show as `@ref/0x...` because the helper does not resolve resources. That is expected; read the APK resources only when the value matters.
+- Resource references show as `@ref/0x...` because the helper does not resolve resources. That is expected. When the value matters, resolve it with `aapt2 dump resources app.apk > resources.txt`, then `grep -A2 "resource 0x7f..." resources.txt`; deep-link hosts and path patterns are on the line below the ID.
+- The JSON `riskSummary` is counts and generic messages only; it does not name the component. To list the component behind each HIGH, iterate `parsed.components[<kind>]` and filter `risks` for `severity == HIGH`, not `riskSummary`.
 - A decoded manifest can omit `<uses-sdk>` and version attributes; the `apktool.yml` fallback exists for this.
 - Split APKs need the base plus each config split; analyze them separately or merge first.
 - The helper does not read code. Use jadx/apktool for the actual sink trace.

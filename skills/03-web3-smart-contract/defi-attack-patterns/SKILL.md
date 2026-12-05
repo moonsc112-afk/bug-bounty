@@ -1,7 +1,7 @@
 ---
 name: defi-attack-patterns
-description: >-
-  DeFi attack pattern playbook. Use when analyzing flash loan attacks, price oracle manipulation, MEV sandwich attacks, governance exploits, bridge vulnerabilities, and token standard edge cases in decentralized finance protocols.
+description: "Use when analyzing DeFi attack patterns."
+version: 1.0.0
 ---
 
 # SKILL: DeFi Attack Patterns — Expert Attack Playbook

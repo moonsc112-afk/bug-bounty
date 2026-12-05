@@ -64,6 +64,49 @@ owns the scope discovery and the go/no-go evidence.
   isolates the program's real instructions in recent transactions, groups them by Anchor
   discriminator, attributes its own log lines, and dumps the programdata ELF for replay.
 
+## On-chain data as attacker-controlled input
+
+The same bundles that reveal program IDs also reveal which on-chain strings the
+UI renders. For Solana launchpads and NFT apps this is a real test class, not a
+web2 detour: the attacker pays a few cents of rent to put a string on chain, and
+the protocol's own indexer serves it to every visitor.
+
+1. **List the strings the attacker owns.** Metaplex metadata `uri` JSON (`name`,
+   `symbol`, `description`, `image`, attributes), the mint's own name and symbol,
+   memo fields, DAO or listing text. Treat every one as untrusted input.
+2. **Grep the bundle for the sink, not just the string.** Look for
+   `dangerouslySetInnerHTML`, `document.write`, template-built HTML, and the
+   decode-entity idiom `div.innerHTML = s; return div.textContent`. That last one
+   looks safe because React escapes the return value, but the HTML parser runs
+   first and fires `onerror` synchronously even on a detached node, so the
+   handler has already executed by the time the function returns.
+3. **Trace the source to the indexer.** Confirm the exact endpoint the page
+   calls for the field, then confirm the indexer serves the on-chain value
+   verbatim. If the frontend sanitizes but the indexer is the only copy, there is
+   no finding.
+4. **Verify the payload read-only.** Derive the metadata PDA with seeds
+   `["metadata", metadata_program_id, mint, bump]`, read the `uri` field (offset
+   115 as u32 length plus the string), fetch the JSON, and compare the field to
+   what the page renders. No wallet, no browser payload run.
+5. **Frame the impact in wallet terms.** In-origin script can hook
+   `window.solana.signTransaction`, `signAndSendTransaction` and
+   `signAllTransactions`, then substitute a `SystemProgram.transfer`; the user
+   still clicks approve, for a transaction that does not match the UI. That is
+   the drainer primitive the whole Solana drainer market runs on.
+
+**Check the scope before building any of this.** Most Solana programs pay only
+for on-chain program code and exclude the frontend by name. Raydium's own
+disclosure page lists `Frontend (raydium.io) including XSS, CSRF, auth-flow bugs,
+wallet-spoofing` under "not in bounty scope", so the most impactful finding in
+its public research portfolio had no payer at the program. A verified on-chain
+payload is evidence for the pattern, not eligibility for a payout.
+
+Reference case, read-only verified 1 Dec 2026: mints
+`Gjm1kBiCbfx8LfCAgswHFdFzKs7uogCNUw7yCjVaocfY` (alert) and
+`3XkkorkMhMZDJtpcwd3ESC8WBRKxH3xHXukDUA4MoKWU` (drain) still carry metadata
+whose `description` holds the `<img src=x onerror=...>` payload, months after the
+frontend build changed. On-chain persistence outlives a frontend patch.
+
 ## Pitfalls
 
 - A dApp can serve a marketing root and a separate app route. Mapping the root and
@@ -90,6 +133,13 @@ owns the scope discovery and the go/no-go evidence.
   survive in `strings` even when symbols are gone.
 - A closed source plus a public audit report means the audit's findings are your exclusion
   list. Parse the report before hunting: a 154-finding report can cover every obvious path.
+- **A protocol's disclosure page can exclude the whole web asset class while the on-chain
+  programs stay in scope at a six-figure cap.** Frontend XSS, wallet-spoofing, the SDK and
+  the REST or indexer hosts are commonly listed as unpaid, with the UI path reduced to a
+  security@ email. Read that page, quote the exclusion, and do not treat a wallet-drain bug
+  in the dApp UI as target work even when it is the most impactful bug in a writeup. WHY:
+  scope discovery exists to find what pays, and a frontend finding on a contract bounty
+  converts to zero no matter how good the exploit is.
 
 ## Verify
 
@@ -98,6 +148,8 @@ owns the scope discovery and the go/no-go evidence.
 - The in-scope program from the bounty appears in the map. If it does not, the app route
   or the scope page is wrong, and you stop.
 - Out-of-scope first-party programs are sized before you describe them as a risk.
+- Any on-chain payload claim is verified by reading the account (metadata PDA or mint),
+  not by rendering the page or trusting the writeup's screenshot.
 
 ## Report
 

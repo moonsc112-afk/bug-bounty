@@ -7,7 +7,7 @@ license: MIT
 metadata:
   hermes:
     tags: [BugBounty, Hyperbridge, ISMP, CrossChain, Solidity, Rust]
-    related_skills: [evm-bounty-source-audit, finding-validation-gate, cross-chain-bridge-legs, docker-agentic-offload]
+    related_skills: [evm-bounty-source-audit, finding-validation-gate, docker-agentic-offload]
 ---
 
 # Hyperbridge bounty audit
@@ -64,6 +64,7 @@ Use for the HackenProof Hyperbridge program and the `polytope-labs/hyperbridge` 
 - A minimal mock-runtime PASS is valid evidence for the pallet path, but it is not an official-testsuite PASS. State which harness ran in the report; do not let a green minimal test imply the full testsuite was executed.
 - `CallDispatcher.dispatch` is permissionless. Any token or native balance left on it is claimable by anyone; that is a property of the design, not automatically a bug. The finding needs a protocol path that leaves the balance.
 - `IntentGatewayV2.placeOrder` with a predispatch call requires exactly one input leg. The sweep reads `balanceOf(dispatcher)` and sends the whole balance to the gateway, then credits only the declared input amount. Compare against the audit before calling this new.
+- `IntentGateway*` Foundry suites call `vm.envString("MAINNET_FORK_URL")`; without it every test fails in `setUp`. Set a public Ethereum RPC and expect the full `IntentGateway` filter to run 311 tests. For the current-code S2-13 reproduction and the stateful invariant campaign, use `references/intentgateway-invariant-harness.md`.
 - `fillOrder` calls `_execute(order)` only after a full fill. `_payLeg` pays the solver's output directly to the beneficiary, so the dispatcher often holds nothing unless the output call itself moves funds.
 - `HandlerV2.batchCall` is a permissionless self-delegatecall batcher. It does not add a privileged capability by itself because every handler entry point still verifies its own proof.
 - When an EVM handler check is missing, compare it with the Rust ISMP handler before dismissing it. `handlePostRequests` never binds `request.source` to `proof.height.stateMachineId`; Rust does. Build the proof as a single-leaf MMR: set `overlayRoot = request.hash()`, `multiproof = []`, `leafCount = 1`, and store the commitment as the handler. Then pick an app without a relayer gate to prove impact. `BandwidthManager.onAccept` has only a source check; `HostManager`, `ExtrinsicIntents`, and `BridgeToken` also gate the relayer. For a config-dependent finding, fork the live chain and prove the deployed contracts execute the path; resolve handler and hostManager from `hostParams()`, not from config. A simulated governance update proves code reachability, not live reachability. Recipe: `references/live-fork-reachability.md`.
@@ -77,4 +78,5 @@ Use for the HackenProof Hyperbridge program and the `polytope-labs/hyperbridge` 
 - `references/known-issues-and-leads.md`: program facts, audit findings by root cause and status, PoC paths, and the remaining lead list.
 - `references/official-testsuite.md`: full `pallet-ismp-testsuite` build, test authoring, and the exact commands and pitfalls for an official PASS.
 - `references/live-fork-reachability.md`: fork a live Hyperbridge host, simulate a governance update, and prove a deployed contract path without claiming live reachability.
+- `references/intentgateway-invariant-harness.md`: IntentGatewayV2 settlement map, S2-13 reproduction, and the constructor-configured stateful invariant harness with the exact Forge 1.9 campaign flags.
 - `references/hackenproof-submission.md`: form target, category, severity, fee, titles, PoC files, and submission flow for the current Reports 3 and 4 package.

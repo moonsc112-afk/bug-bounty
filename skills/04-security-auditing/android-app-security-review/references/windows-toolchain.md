@@ -89,6 +89,35 @@ adb shell getprop ro.build.version.release
 
 `adb root` should return a root shell. `adb remount` can fail with `Device must be bootloader unlocked` on a Google APIs image; that is expected, and `adb root` still works. Do not plan on remount for a system CA. Use `apk-mitm`, Frida pinning bypass, or a user CA when the app trusts one.
 
+## Manual interaction on a headless AVD
+
+A GUI emulator started from the agent shell can fail with `UpdateLayeredWindowIndirect`. Keep the AVD headless and mirror it with scrcpy when the user must log in or tap through onboarding:
+
+```bash
+curl -L -o scrcpy.zip "https://github.com/Genymobile/scrcpy/releases/download/v3.3.4/scrcpy-win64-v3.3.4.zip"
+unzip -q scrcpy.zip -d E:/tools/scrcpy
+E:/tools/scrcpy/scrcpy-win64-v3.3.4/scrcpy.exe -s emulator-5554 --max-size 720
+```
+
+The scrcpy window lets the user type their own credentials and OTP; the agent must not type or store them. This is the manual-login path for a headless AVD.
+
+### Scripted navigation to the login screen
+
+When the user is not available to tap through onboarding, drive the headless AVD with UIAutomator bounds and screenshots. Never type credentials or OTP; use this only to reach the point where the user takes over.
+
+```bash
+adb shell uiautomator dump /sdcard/window.xml
+adb pull /sdcard/window.xml ./window.xml
+grep -oE '<node[^>]*text="[^"]+"[^>]*>' window.xml
+adb shell input tap <x> <y>
+adb exec-out screencap -p > screen.png
+```
+
+- A `text` node is often not clickable; tap the parent row bounds, not the label bounds.
+- Take a screenshot and inspect it before guessing coordinates; onboarding layouts differ by locale and app version.
+- If a system `CredentialSelectorActivity` ("Sign in another way") blocks the app's own phone/email flow, press BACK and use the app's login entry point instead.
+- A `System UI isn't responding` dialog on a headless emulator is host load, not a target crash; dismiss it with Wait and continue.
+
 ## Frida server
 
 The client and server must match versions. Download the server for the emulator ABI, push it, and start it as root:
@@ -104,6 +133,8 @@ frida-ps -U
 ```
 
 `frida-ps -U` listing Android processes is the end-to-end proof that the server, root shell, and USB bridge all work.
+
+Frida 17's CLI removed `--no-pause`; attach with `frida -U -p <pid> -l script.js`. If attach fails with `unable to access process`, confirm `adb root` and restart frida-server after it, then retry.
 
 ## Host tools
 

@@ -1,6 +1,7 @@
 ---
 name: evidence-hygiene
-description: "Use before capturing or attaching PoC evidence with cookies or PII. Redact, verify."
+description: "Use before capturing PoC evidence with PII."
+version: 1.1.0
 sources: community, operator_experience
 ---
 
@@ -22,63 +23,6 @@ Every PoC artifact (screenshot, HAR, raw HTTP request, terminal transcript) pote
 | **Other users' PII** | Real names, emails, phone numbers, addresses, profile photos, account IDs | Redact unless explicitly demonstrating cross-account impact. Even then, mask faces and minimize the data you display. |
 | **Triager-useful metadata** | Trace IDs (`x-datadog-trace-id`), request IDs, server timestamps, your test account UID/email, GraphQL operation names, response shapes | **Leave visible** — these help the triager correlate to logs and reproduce. |
 | **Test-account passwords (limited use)** | Throwaway passwords on a test account (e.g., `Testing@5678`) | Acceptable in screenshots if you rotate immediately after submission so the value shown is dead. Don't leave real-use passwords in evidence. |
-
----
-
-## 2. Cookie Redaction Protocol
-
-### 2.1 What must be masked
-
-The session cookie value is the highest-value secret in any PoC. Mask:
-
-- The session cookie (`authn`, `session`, `sid`, `__Secure-id`, etc. — name varies per target)
-- `csrf-token` if it's bound to your session
-- `Authorization` headers (Bearer tokens, JWT)
-- `Cookie` request header values for any session-bearing cookie
-- `Set-Cookie` response header values for any session-bearing cookie
-
-### 2.2 What's safe to leave visible
-
-- Cloudflare cookies (`__cf_bm`, `_cfuvid`) — these are bot-management, not session-bearing
-- Analytics cookies (`ajs_anonymous_id`, `_ga`)
-- Trace correlation IDs (`x-datadog-trace-id`, `x-request-id`)
-- Server / framework headers (`Server: cloudflare`, `X-Frame-Options`)
-- Your test account email/UID (per Bugcrowdninja alias section in `bugcrowd-reporting`)
-
-### 2.3 Redaction methods (ranked by practicality)
-
-**Method A — Don't capture the cookies in the first place** (preferred when possible)
-- For DevTools Console PoCs: use `credentials: 'include'` so the browser sends cookies automatically. Console output won't echo the cookie. Screenshot the Console output, never the Network tab Headers panel.
-- For Burp Repeater PoCs: drag the bottom request/response panel divider DOWN to hide the request body before screenshotting. Capture only the Results table for Intruder runs.
-
-**Method B — Black-bar in image editor** (when capture inevitably includes cookies)
-- macOS: Open screenshot in Preview → Tools → Annotate → Rectangle → set fill color to black → drag rectangle over the cookie value → save
-- Windows: Use Snip & Sketch's annotation tools or any image editor (Paint.NET, etc.)
-- Burp itself: in Burp's Proxy → Match and Replace, you can pre-emptively redact cookie values to placeholder strings before screenshotting
-
-**Method C — Find/replace in raw text** (for HAR files, terminal transcripts)
-- See §4 for the sanitize_har.py command
-
-### 2.4 Pre-screenshot checklist
-
-Before clicking Capture:
-
-```
-[ ] Network tab Headers panel is collapsed or out of frame
-[ ] Burp's Request panel is hidden behind the divider drag
-[ ] No "Copy as cURL" output is visible on screen
-[ ] DevTools Application → Storage → Cookies tab is closed
-[ ] Browser URL bar doesn't show a session token in query string (rare but possible)
-```
-
-After capturing:
-
-```
-[ ] Open the screenshot at full resolution before saving
-[ ] Search for the session cookie name substring in any visible text — if present, redact
-[ ] Search for the literal first 6 chars of your cookie value — if present, redact
-[ ] Compare to the previous PoC screenshot in the same engagement — same redaction discipline
-```
 
 ---
 
@@ -225,53 +169,6 @@ The Scanner tab's Issues panel is generally safe to screenshot — it shows find
 
 ---
 
-## 6. Chrome DevTools Console PoC Patterns
-
-### 6.1 The clean-PoC pattern
-
-```js
-fetch('/api/endpoint', {
-  method: 'POST',
-  headers: {'content-type': 'application/json'},
-  credentials: 'include',  // sends cookies automatically — they won't appear in your code
-  body: JSON.stringify({ /* your payload */ })
-}).then(r => r.json()).then(j => console.log("LABEL:", JSON.stringify(j)))
-```
-
-Why this is clean:
-- `credentials: 'include'` means the browser sends cookies. Your code never references them. They never appear in screenshots.
-- `console.log("LABEL:", ...)` produces a labeled output line you can search for in the screenshot
-- `JSON.stringify(j)` formats the response on a single line — easier to crop tightly
-
-### 6.2 Multi-step PoCs (clear console between calls)
-
-For a 4-step PoC (verify before / change / verify after / revert), clear the console between calls so each screenshot only shows ONE call and ONE response:
-
-- Mac: `Cmd+K`
-- Windows / Linux: `Ctrl+L`
-
-Take the screenshot immediately after the response prints — don't wait for unrelated framework warnings to appear.
-
-### 6.3 Long responses (truncate for screenshot)
-
-If the response body is too long for a clean screenshot, log a summary instead:
-
-```js
-fetch('/api/endpoint', { /* ... */ })
-  .then(r => r.json())
-  .then(j => {
-    console.log("RESPONSE SHAPE:", Object.keys(j.data || {}));
-    console.log("CRITICAL FIELD:", j.data?.victim_id, j.data?.email);
-    // (Don't dump the full j — your screenshot becomes unreadable)
-  })
-```
-
-### 6.4 Allow-pasting reminder
-
-Chrome blocks paste into DevTools Console as anti-self-XSS protection. Type `allow pasting` (literal phrase) once at the start of each session. Do this BEFORE you take any "running PoC" screenshot — otherwise the warning text appears in the screenshot.
-
----
-
 ## 7. Screenshot Capture Order Discipline
 
 ### 7.1 The 5-step PoC pattern (for state-change findings)
@@ -330,7 +227,7 @@ off by an order of magnitude. Quote live balances with the block they were read 
 write-up time has drifted from the analysis block and a reviewer will re-read it. WHY: campaign size
 and balance figures are the first numbers a later audit recomputes from the logs and the chain.
 
-Before submission, re-hash every artifact quoted in the report and confirm every referenced path exists.
+Before submission, re-hash every artifact quoted in the report and confirm every referenced path exists. Scan secrets from a text-file list, not a recursive grep over the bundle: a PoC package with a dumped `.so` and a `target/` tree makes `grep -R` traverse binary blobs and time out. Pass `--include='*.md' --include='*.rs' --include='*.log' --include='*.json'` or an explicit file list; hash/strings the binaries separately. WHY: a timed-out scan reads as 'clean' only if you ignore it, while a scoped text scan finishes and covers every artifact a triager will open.
 Regenerate the hash manifest in the same step as the final edit to any deliverable it covers. WHY: editing
 a report or helper after manifest creation leaves stale hashes that break the evidence chain a triager
 checks first. Delete manifest entries for planned-but-unproduced optional artifacts, such as screenshots
@@ -425,6 +322,14 @@ This skill is meant to be loaded together with `report-writing` and (for Bugcrow
 This skill covers ONLY the redaction / sanitization / hygiene layer that sits between "I have evidence" and "I'm attaching it to the platform."
 
 ---
+
+
+## Reference index
+
+| Topic | File |
+|---|---|
+| 2. Cookie Redaction Protocol | [references/protocols.md](references/protocols.md) |
+| 6. Chrome DevTools Console PoC Patterns | [references/protocols.md](references/protocols.md) |
 
 ## Related Skills & Chains
 

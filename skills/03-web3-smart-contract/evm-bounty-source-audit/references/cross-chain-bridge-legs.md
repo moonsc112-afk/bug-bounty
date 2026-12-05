@@ -122,6 +122,14 @@ When the scope names a destination OFT, a source OFTAdapter, and the underlying 
 6. **Fallback vaults.** A permissionless `withdraw()` that always sends the whole balance to a fixed owner-controlled recipient is a design pattern, not a theft. It becomes reportable only when an unprivileged actor can force another user's value into the vault. A failed-deposit path with no per-user claim mapping is an observation unless the program explicitly pays permanent freezing and the live balance is non-zero.
 7. **Live reads before rating.** `owner()`, `token()`, `endpoint()`, `approvalRequired()`, `sharedDecimals()`, token `isMinter`/`oftContract`, vault `balance()`, and `peers(eid)`. Then byte-match the implementation source against the explorer-verified source.
 
+## CCTP v1/v2 and xReserve pass-through
+
+- **Two balances, one contract.** xReserve's reserve is its own token balance. GatewayWallet's `availableBalance(token, remoteDomainDepositor)` is the users' collateral and is not withdrawable by xReserve. Read both before calling a drain protocol-wide: the reachable balance is the former, and a whole reserve drain can be a Medium in the current deployment even when the contract's code flaw is complete.
+- **Unlimited allowances are part of the surface.** `TokenSupport` approves gatewayWallet, tokenMessenger and tokenMessengerV2 for `type(uint256).max`. The forwarding branch requires `destinationRecipient == xReserve` and then calls the allowlisted messenger with attacker calldata. Audit the selector and every argument, not only the forwarding address.
+- **v1 and v2 are not interchangeable.** CCTP v2 has no `replaceDepositForBurn`; only v1 does. An in-flight v1 replacement is code-path-only until the live v1 TokenMinter supports the burn token at the current block. A deprecated v1 messenger often reverts `Burn token not supported`, leaving no pending v1 burn to replace. Probe `depositForBurn` or `burn` before rating the variant.
+- **Two different sender checks.** `replaceDepositForBurn` checks the BurnMessage body's `messageSender`, while the MessageTransmitter checks the CCTP header's sender and the original attestation. xReserve forwarding runs as xReserve, so it can pass the TokenMessenger body check; the transmitter check still has to be exercised.
+- **Off-chain policy is a separate gate.** `xReserve.withdraw` is permissionless and needs only a Gateway attestation. The Gateway API may reject `destinationRecipient == xReserve` or a forwarded amount that does not match the minted value; the repo's own stuck-funds test says Circle's off-chain services are expected to reject those cases. It does not prove a `replaceDepositForBurn` selector is rejected. State the policy as unverified, never as open or blocked without a live attestation test.
+
 ## Settlement / intents engines
 
 The core property is global token conservation: per-account deltas are applied, then a

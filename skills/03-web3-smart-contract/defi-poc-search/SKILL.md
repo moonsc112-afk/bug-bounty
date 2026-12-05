@@ -1,7 +1,7 @@
 ---
 name: defi-poc-search
 description: "Use when hunting DeFi bugs: search 929 exploit PoCs."
-version: 1.0.0
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 platforms: [windows, linux, macos]
@@ -66,6 +66,34 @@ total loss, attacker, vulnerable contract, and the attack transaction.
    impact.
 5. Write your own PoC against the real target and fork block. Never copy
    addresses, amounts, or attacker contracts from the sample.
+
+## Port a corpus PoC to a live target: scope-gate before testing
+
+The corpus supplies the mechanism; the program's terms decide whether that
+mechanism can pay. A real historical incident is not evidence that the same
+class is in scope today.
+
+1. Select by mechanism and target surface, not by recency or loss size. Before
+   reading the whole PoC, name the target file and function that would carry the
+   same invariant (for example the dedup key, the signature check, or the
+   accounting field). If no such function exists, drop the pattern.
+2. Read the program's exclusion list (SECURITY_CONTEXT, out-of-scope section)
+   before proposing a test, and quote the clause that touches the mechanism.
+   Mark every candidate `huntable` or `excluded`, and name the excluded class
+   plainly: a pure replay or database-poisoning claim stays excluded when the
+   program excludes replay, even when the historical PoC is genuine.
+3. Check whether the obvious variant is already guarded in the target, such as a
+   `threshold > 0` beside the threshold read or a zero-address check. When it
+   is, redirect the test to the remaining path instead of reporting the guarded
+   variant as a candidate.
+4. Start with a read-only mapping: enumerate the fields each side reads,
+   compare verification against execution, and list default-value acceptance.
+   For a bridge or Go verifier target, run the field matrix in
+   `evm-bounty-source-audit` reference `go-node-component-audit.md`. Build a
+   fork PoC only after a gap survives those checks.
+5. Gate the pattern on in-scope impact plus loss of funds. A mapping table with
+   per-pattern scope gates is the deliverable; an unqualified list of five
+   historical hacks is not.
 
 ## Attack types
 

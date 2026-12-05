@@ -35,6 +35,31 @@ A hard input cap must include every source-side charge and must be checked after
 - Test both V2 and V3 implementations. They can share the same ordering bug through different helper functions.
 - Capture the observed `consumeAmount` from the low-level call and compare it with the exact cap. A bare `assertTrue(ok)` does not prove the bypass.
 
+## Live fork proof on a deployed exact-out router
+
+A local mock proves the ordering; a fork proof against the deployed bytecode proves the finding survives the live config. Run both before pricing it.
+
+- Match the entry point to the pool family. `uniswapV3SwapExactOutTo(uint256 receiver, uint256 amountOut, uint256 maxConsume, uint256[] pools)` is the V3 entry. `unxswapExactOutTo(...)` is the V2/PMM entry and calls `getReserves()`; pointing it at a V3 pool reverts before the swap.
+- Use a real pool from the router's hardcoded factory. The source token is implied by the pool side, not passed as `tokenIn`.
+- Append commission words to the ABI calldata tail: first word is the commission token address, final word is `flag | (rate << 160) | referrer`. The commission flag for source-token commission is the long `0x3ca20afc2aaa...` constant; the 3 percent cap is `30_000_000` over `1e9`.
+- Approve both the approve proxy and its implementation. `_APPROVE_PROXY()` returns the ERC1967 proxy, but `claimTokens` delegatecalls an implementation and the token's `transferFrom` sees `msg.sender` as that implementation, so an allowance only to the proxy address reverts `ERC20: transfer amount exceeds allowance`.
+- Do not consume a `vm.prank` on a getter before the approval. Call the getter first, then `startPrank` for every approval, then `stopPrank`.
+- Quote first with a high cap, record the returned consumed amount, fund the payer again, then rerun with `maxConsume` set to that exact amount. Assert `payerBalanceBefore - payerBalanceAfter > maxConsume` while the call succeeds. A single high-cap call does not prove a cap bypass.
+- Log the consumed and paid amounts. A passing boolean is not evidence a reviewer can price.
+
+Do not use a mock pool or a hand-created pool for this live pass; the point is to exercise the deployed router's token, factory and approval-proxy configuration.
+
+## Multi-chain replay on live exact-out routers
+
+A cap bypass that passes on one chain is not automatically reproducible on the next. Replay it chain by chain with the deployed router, the chain's real pool family, and the chain's own approve proxy.
+
+- Scan the deployed runtime for both the entrypoint and the callback selectors before forking. A router listed as exact-out can expose the Uniswap V3 entrypoint and `uniswapV3SwapCallback` while the only liquid V3 pool on that chain is a Pancake pool that calls `pancakeV3SwapCallback`; the call reverts before any quote. Treat the chain as blocked, not as a finding.
+- Resolve the spender, not the getter. `_APPROVE_PROXY()` can return an ERC1967 proxy; `claimTokens` delegatecalls an implementation and the token sees that implementation as `msg.sender`. Trace the delegate target and approve both the proxy and the implementation that actually calls `transferFrom`. The implementation address is chain-specific.
+- Match the pool side to the source token. For a USDC/WETH pool where USDC is token1, `zeroForOne` is false and the pool word carries the high-bit flag; for a USDT/WBNB pool where USDT is token0, it does not. A wrong flag selects the wrong source token and silently prices a different swap.
+- Reuse the same quote-then-cap-equal sequence on every chain and assert the payer balance delta, not the returned consumed amount. Record per-chain consumed and paid values so a chain with different decimals or liquidity cannot be mistaken for a different bug.
+
+Working shape: `test/LiveMaxConsumeMultiChain.t.sol`, with one test per chain and `_run(rpc, router, token, pool, amountOut, poolFlag, dealAmount, approveProxy, approveImpl)`. Keep a failing chain in the artifact with its selector or revert evidence; do not drop it from the table.
+
 ## Reentrancy on older live exact-out builds
 
 - A deployed exact-out can lag the audited repository and lack `nonReentrant` while local HEAD has it. Read the deployed source and its modifiers; do not infer live behavior from HEAD.
@@ -46,6 +71,8 @@ A hard input cap must include every source-side charge and must be checked after
 ## Working test shape
 
 `test/exactout/V3ExactOutHarness.t.sol` with `testMaxConsumeBypassedByFromCommission`, and `test/exactout/PocExactOutEthCommission.t.sol` with `testMaxConsumeBypassedByFromCommissionV2`. For the guard-difference check, pair a guarded and a no-guard variant in `test/exactout/ReentrancyHarness.t.sol` and assert the guarded call reverts and the no-guard call only corrupts the returned accumulator.
+
+For the live proof, add `test/LiveMaxConsumeFork.t.sol` with a high-cap quote followed by a cap-equal rerun, and run it against the deployed address on a fork. Keep the local harness and the fork test as separate artifacts; the local test proves ordering, the fork test proves config.
 
 Run:
 
